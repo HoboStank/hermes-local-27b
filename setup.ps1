@@ -33,10 +33,15 @@ Write-Host "  Downloading the installer ($branch)..."
 & curl.exe -L --fail -s -S -o $zip "https://github.com/HoboStank/hermes-local-27b/archive/refs/heads/$branch.zip"
 if ($LASTEXITCODE -ne 0) { Write-Host '  Download failed. Check the internet connection and try again.' -ForegroundColor Red; return }
 $tmp = Join-Path $root ('installer-' + (Get-Date -Format 'yyyyMMddHHmmss'))
-Expand-Archive -Force $zip $tmp
+New-Item -ItemType Directory -Force $tmp | Out-Null
+& tar.exe -xf $zip -C $tmp      # not Expand-Archive: it breaks in Windows PowerShell started from PowerShell 7
+if ($LASTEXITCODE -ne 0) { Write-Host '  Could not unzip the installer.' -ForegroundColor Red; return }
 $src = Get-ChildItem $tmp -Directory | Select-Object -First 1
 # Keep the previous copy instead of deleting it (renamed with its date).
 if (Test-Path $dir) { Rename-Item $dir ("installer-old-" + (Get-Date -Format 'yyyyMMddHHmmss')) }
 Move-Item $src.FullName $dir -Force
 Remove-Item $tmp -Force -ErrorAction SilentlyContinue      # now-empty unzip folder
+# Run the installer in Windows PowerShell with its own module path: when this line is pasted into PowerShell 7,
+# the inherited path would make 5.1 load 7's modules.
+$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'install\install.ps1') -InstallDir $root

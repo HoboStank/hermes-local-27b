@@ -40,6 +40,8 @@ function Say($m, $c = 'Gray') { Write-Host $m -ForegroundColor $c; Add-Content -
 # Runs hermes and appends its output to the log as UTF-8 (5.1's *>> would write UTF-16).
 function Invoke-HermesLogged { & hermes @args 2>&1 | ForEach-Object { Add-Content -Path $Log -Value "$_" -Encoding UTF8 } }
 function Fail($m) { Say "STOP  $m" Red; Say "Log: $Log" Red; exit 1 }
+# tar.exe (built into Windows 10/11), not Expand-Archive: that breaks when Windows PowerShell is started from PowerShell 7.
+function Expand-Zip($zip, $dest) { New-Item -ItemType Directory -Force $dest | Out-Null; & tar.exe -xf $zip -C $dest; if ($LASTEXITCODE -ne 0) { Fail "could not unzip $zip" } }
 
 # ── pinned downloads (url, sha256, relative destination) ────────────────────────────────────────────────────────
 $Files = @(
@@ -126,7 +128,7 @@ if ($WantKintsugi) {
         if ($ReuseFrom) { $c = Get-ChildItem $ReuseFrom -Recurse -File -Filter 'Kintsugi-27B-v1.2.5-win-x64.zip' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c -and (Get-Sha $c.FullName) -eq $want) { Copy-Item $c.FullName $zip -Force } }
         if (-not ((Test-Path $zip) -and (Get-Sha $zip) -eq $want)) { Say 'get   Kintsugi-27B v1.2.5 Windows bundle'; & curl.exe -L --fail --retry 5 -C - -o $zip $KintsugiZipUrl }
         if ((Get-Sha $zip) -ne $want) { Fail 'Kintsugi bundle checksum does not match its SHA256SUMS.txt' }
-        Expand-Archive -Force $zip (Join-Path $InstallDir 'kintsugi\bundle')
+        Expand-Zip $zip (Join-Path $InstallDir 'kintsugi\bundle')
     }
     Say 'ok    Kintsugi engine (Cary Palmer, v1.2.5)' Green
 }
@@ -152,7 +154,7 @@ if ($WantMirai -and -not (Test-Path $MiraiExe)) {
         } else { Copy-Item $MiraiEngineZip $z -Force }
         if ($MiraiEngineSha256 -and (Get-Sha $z) -ne $MiraiEngineSha256.ToLower()) { Move-Item $z "$z.bad" -Force; Fail 'Mirai engine zip checksum mismatch (kept as .bad)' }
         New-Item -ItemType Directory -Force (Split-Path $MiraiExe) | Out-Null
-        Expand-Archive -Force $z (Join-Path $InstallDir 'build\bin')
+        Expand-Zip $z (Join-Path $InstallDir 'build\bin')
         if (-not (Test-Path $MiraiExe)) { Fail 'The engine zip did not contain llama-server.exe at its top level.' }
         Say 'ok    Mirai engine (prebuilt zip, verified)' Green
     } elseif ($ReuseFrom -and (Test-Path (Join-Path $ReuseFrom 'build\bin\llama-server.exe'))) {
