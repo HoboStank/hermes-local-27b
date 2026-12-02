@@ -141,7 +141,7 @@ Both models fit both smaller cards, read back a code hidden in a 43K-token promp
 
 This is glue and testing on top of other people's work. Full list and licences: [CREDITS.md](CREDITS.md).
 
-- **Mirai Labs**: Mirai S 27B and its trellis codec.
+- **Mirai Labs**: ([@trymirai](https://x.com/trymirai) Mirai S 27B and its trellis codec.
 - **alesha-pro** ([@superalesha](https://x.com/superalesha)): the Mirai GGUF, the llama.cpp port of the codec, the refusal-direction vector and `--cvec-mode project`.
 - **Cary Palmer** ([@CaryPalmerr](https://x.com/CaryPalmerr)): mirai-s-ada (the 262K serve), Kintsugi-27B, its engine and bundles.
 - **Qwen team**: Qwen3.8-27B and its vision encoder. **ggml-org**: llama.cpp and the vision projector GGUF. **PrismML**: the llama.cpp fork mirai-s-ada builds on.
