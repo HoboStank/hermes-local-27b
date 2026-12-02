@@ -65,10 +65,15 @@ a 43K-token prompt (one in the part of the chat memory kept in system RAM on 12 
 method: [docs/OTHER-GPUS.md](docs/OTHER-GPUS.md#tested); raw: `tests/results/small-card-*-simulated.json`.
 
 The Kintsugi sizing was also checked against Cary's own `start-server.ps1 -DryRun`: same `--kv-vram-cells` at two
-memory levels (184,576 and 262,144). The one-line `setup.ps1` was run from PowerShell 7 and Windows PowerShell 5.1 up to
+memory levels (184,576 and 262,144). **RTX 30/40 Mirai engine** (release `mirai-engine-sm86-sm89-v1`, same source, `CMAKE_CUDA_ARCHITECTURES=86-real;89`):
+run on the RTX 5090 through its compute 8.9 portable code with the 12 GB RTX 5070 plan: fits (10,538 / 10,599 MiB),
+both needles, the test image, and the refusal test: 0/64 harmful refused, 0/32 ordinary refused, 24/24 quality, the
+same as the RTX 50 build (`tests/results/*sm86-sm89-build*`). Not yet run on a real RTX 30/40 card.
+
+The one-line `setup.ps1` was run from PowerShell 7 and Windows PowerShell 5.1 up to
 the installer's confirmation prompt.
 
 ## Not tested
 
-Speed on a real 12/16 GB card; cards older than RTX 50 in smaller card mode; Linux/macOS; long multi-hour agent sessions; refusal rates with very different
+Speed on a real 12/16 GB card; the RTX 30/40 engine on a real RTX 30/40 card; RTX 20 cards; Linux/macOS; long multi-hour agent sessions; refusal rates with very different
 system prompts (alesha-pro notes these may leave more refusals).

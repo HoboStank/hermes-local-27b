@@ -5,7 +5,8 @@ rem and Visual Studio's own CMake/Ninja instead of pip wheels. Output: build\bin
 setlocal
 set "ROOT=%~dp0"
 set "SRC=%ROOT%mirai-s-ada\engine"
-set "OUT=%ROOT%build"
+if not defined MIRAI_OUT set "MIRAI_OUT=%ROOT%build"
+set "OUT=%MIRAI_OUT%"
 if not defined CUDA_PATH set "CUDA_PATH=C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.1"
 for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
 if not defined VSDIR ( echo Visual Studio C++ tools not found & exit /b 1 )

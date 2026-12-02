@@ -8,7 +8,7 @@ hermes-local-27b installer — sets up "Mirai (local)" and "Kintsugi (local)" in
 
 What it does (nothing is deleted; every download is SHA-256 verified):
   1. Checks: Windows x64, an NVIDIA GPU with 12 GB or more, driver >= 580, Hermes >= 0.23 on PATH, free disk
-     space. Cards under 32 GB (RTX 5070, 5080, 4070, ...) get "smaller card mode": part of the chat memory sits in
+     space. Cards under 32 GB (RTX 5070, 5080, 4070, 3060 12 GB, ...) get "smaller card mode": part of the chat memory sits in
      system RAM, and the plugin sizes it to the card each time a model starts (docs\OTHER-GPUS.md).
   2. Downloads the models (Hugging Face) and Cary Palmer's Kintsugi-27B Windows bundle (GitHub release).
   3. Mirai engine: from -MiraiEngineZip, else built from source if Visual Studio 2022 C++ + CUDA 13 are installed,
@@ -138,10 +138,18 @@ $MiraiExe = Join-Path $InstallDir 'build\bin\llama-server.exe'
 # Prebuilt engine for RTX 50 cards (compute 12.0), built from the same pinned commits; see the GitHub release notes.
 $Sm120Url = 'https://github.com/HoboStank/hermes-local-27b/releases/download/mirai-engine-sm120-v1/mirai-s-ada-engine-sm120-win-x64.zip'
 $Sm120Sha = '4393a40974da7bc3b853eb2393ab34532c99c3c4a08772b835ce7bd7c7717be6'
+# Same source, built for RTX 30 (sm_86) and RTX 40 (sm_89).
+$Sm8xUrl = 'https://github.com/HoboStank/hermes-local-27b/releases/download/mirai-engine-sm86-sm89-v1/mirai-s-ada-engine-sm86-sm89-win-x64.zip'
+$Sm8xSha = '25012778ca3150dbcaca9f44a32dd97b5c3e7d6c31ef35b6685fdd1a0e5e34c3'
 $ReuseEngine = $ReuseFrom -and (Test-Path (Join-Path $ReuseFrom 'build\bin\llama-server.exe'))
-if ($WantMirai -and -not (Test-Path $MiraiExe) -and -not $MiraiEngineZip -and -not $ReuseEngine -and $gpu[3] -eq '12.0') {
-    $MiraiEngineZip = $Sm120Url; $MiraiEngineSha256 = $Sm120Sha
-    Say 'RTX 50 card: using the prebuilt Mirai engine (sm_120) instead of building it' Cyan
+if ($WantMirai -and -not (Test-Path $MiraiExe) -and -not $MiraiEngineZip -and -not $ReuseEngine) {
+    if ($gpu[3] -eq '12.0') {
+        $MiraiEngineZip = $Sm120Url; $MiraiEngineSha256 = $Sm120Sha
+        Say 'RTX 50 card: using the prebuilt Mirai engine (sm_120) instead of building it' Cyan
+    } elseif ($gpu[3] -in '8.6', '8.9') {
+        $MiraiEngineZip = $Sm8xUrl; $MiraiEngineSha256 = $Sm8xSha
+        Say "RTX $(if ($gpu[3] -eq '8.9') { '40' } else { '30' }) card: using the prebuilt Mirai engine (sm_86/sm_89) instead of building it" Cyan
+    }
 }
 if ($WantMirai -and -not (Test-Path $MiraiExe)) {
     if ($MiraiEngineZip) {

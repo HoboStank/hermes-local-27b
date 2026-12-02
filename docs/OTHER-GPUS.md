@@ -53,11 +53,14 @@ the chat memory that lives in system RAM, so reading it back proves that part wo
 over PCIe each token (Cary: ~32 tok/s at 60K tokens, ~15 at 120K, with the full 262K window). Prompt reading stays
 fast. If you have one of these cards, run `tests/speed_test.py` and open an issue, and I'll add your numbers with credit.
 
-## Older cards (RTX 40 / 30)
+## RTX 40 / 30 cards
 
-Kintsugi's engine is prebuilt by Cary for these. The prebuilt Mirai engine in this repo is RTX 50 only, so on other
-cards the installer builds Mirai's engine from source if Visual Studio 2022 C++ and CUDA 13 are installed, and
-otherwise installs Kintsugi on its own ([MIRAI-ENGINE.md](MIRAI-ENGINE.md)).
+Kintsugi's engine is prebuilt by Cary for RTX 20, 30, 40 and 50 cards. Mirai's engine is prebuilt in this repo's releases
+for RTX 50 (sm_120) and for RTX 30 + 40 (sm_86 + sm_89), both from the same pinned source, and the installer picks the
+right one. The RTX 30/40 build was tested on the RTX 5090 through its portable (compute 8.9) code, with the same 5070 plan
+as above (results in RESULTS.md); native runs on RTX 30/40 cards are still to come, so reports are very welcome.
+RTX 20 cards get Kintsugi only, unless Visual Studio 2022 C++ and CUDA 13 are installed to build Mirai's engine
+([MIRAI-ENGINE.md](MIRAI-ENGINE.md)).
 
 ## Requirements
 

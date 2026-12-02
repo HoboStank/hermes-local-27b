@@ -7,8 +7,8 @@ Hermes's own *Local Models* runtime can't load them. You need Cary Palmer's
 | Your card | What the installer does |
 |---|---|
 | **RTX 50** (compute 12.0) | Downloads the prebuilt engine from this repo's release [`mirai-engine-sm120-v1`](https://github.com/HoboStank/hermes-local-27b/releases/tag/mirai-engine-sm120-v1) (408 MB, SHA-256 checked), no build needed |
-| **RTX 40** | Use Cary's release zip (`mirai-s-bundle-win-x64.zip`, built for sm_89): unzip its `bin\` contents into `<install>\build\bin\` and re-run the installer |
-| **Anything else** | Builds from source if Visual Studio 2022 (C++) and the CUDA 13 toolkit are installed (about 30 min), otherwise installs Kintsugi only |
+| **RTX 30 / RTX 40** (compute 8.6 / 8.9) | Downloads the prebuilt engine from [`mirai-engine-sm86-sm89-v1`](https://github.com/HoboStank/hermes-local-27b/releases/tag/mirai-engine-sm86-sm89-v1) (463 MB, SHA-256 checked): same source, built with `CMAKE_CUDA_ARCHITECTURES=86-real;89`. Cary's own release zip is RTX 40 only and its engine commit isn't public, so this repo uses one source for every card |
+| **Anything else** (RTX 20...) | Builds from source if Visual Studio 2022 (C++) and the CUDA 13 toolkit are installed (about 30 min), otherwise installs Kintsugi only |
 
 ## The prebuilt RTX 50 engine
 

@@ -72,7 +72,7 @@ def test_image_b64():
     b = io.BytesIO(); im.save(b, "PNG"); return base64.b64encode(b.getvalue()).decode()
 
 
-def run(root, card, sim, models, base_port):
+def run(root, card, sim, models, base_port, label=""):
     p = load_plugin(root)
     gpu = None
     if sim:
@@ -93,7 +93,7 @@ def run(root, card, sim, models, base_port):
         rec = {"model": name, "card": card, "simulated": sim, "plan": {k: v for k, v in plan.items() if k != "gpu"},
                "gpu_assumed": g, "limit_mib": limit, "args": s2["args"]}
         try:
-            p._wait_ready(s2, 600, proc)
+            p._wait_ready(s2, 1800, proc)   # first start of a portable-code build compiles its kernels
             key = Path(s2["api_key_file"]).read_text().strip()
             peak = proc_vram_mib(proc.pid); rec["vram_at_load"] = peak
             ans, use, sec = chat(s2["port"], key, "Say hello in five words."); peak = max(peak, proc_vram_mib(proc.pid))
@@ -112,7 +112,7 @@ def run(root, card, sim, models, base_port):
             subprocess.run(["taskkill", "/PID", str(proc.pid), "/F"], capture_output=True)
             time.sleep(4)
         results.append(rec)
-    out = HERE / "results" / f"small-card-{card}{'-simulated' if sim else ''}.json"
+    out = HERE / "results" / f"small-card-{card}{'-simulated' if sim else ''}{'-' + label if label else ''}.json"
     out.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print("\nwrote", out)
 
@@ -123,5 +123,6 @@ if __name__ == "__main__":
     ap.add_argument("--simulate", choices=sorted(CARDS), help="plan as this card on a bigger RTX 50 card")
     ap.add_argument("--models", default="mirai,kintsugi")
     ap.add_argument("--port", type=int, default=18393)
+    ap.add_argument("--label", default="", help="suffix for the results file, e.g. the engine build")
     a = ap.parse_args()
-    run(Path(a.root), a.simulate or "this-card", bool(a.simulate), a.models.split(","), a.port)
+    run(Path(a.root), a.simulate or "this-card", bool(a.simulate), a.models.split(","), a.port, a.label)
