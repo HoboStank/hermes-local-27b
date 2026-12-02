@@ -65,7 +65,8 @@ Say "hermes-local-27b installer" Cyan
 Say "  install folder : $InstallDir"
 Say "  Hermes profile : $HermesProfile  ($ProfileHome)"
 Say "  models         : $Models   downloads up to ~$([math]::Round((($Needed | ForEach-Object { $_.gb }) | Measure-Object -Sum).Sum + 0.7,1)) GB"
-if (-not $Yes) { if ((Read-Host 'Continue? (y/n)') -notmatch '^[yY]') { exit 0 } }
+# "$(...)": with no console input Read-Host returns $null, and "$null -notmatch" is False, which would mean "yes".
+if (-not $Yes) { if ("$(Read-Host 'Continue? (y/n)')" -notmatch '^[yY]') { Say 'Nothing installed.'; exit 0 } }
 
 # ── 1. checks ───────────────────────────────────────────────────────────────────────────────────────────────────
 if (-not [Environment]::Is64BitOperatingSystem) { Fail 'Windows x64 is required.' }
