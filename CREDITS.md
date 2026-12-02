@@ -19,4 +19,5 @@ RTX 50 cards (MIT, his copyright notice inside the zip), the ggml/llama.cpp lice
 `cudart64_13.dll`, `cublas64_13.dll` and `cublasLt64_13.dll` (redistributable under the NVIDIA CUDA Toolkit EULA). No
 model weights are redistributed; the installer downloads them from their authors' pages.
 The launch settings in `config/` copy the flags and environment of Cary's `start-server.ps1` launchers, adapted to a
-32 GB card. Nothing here is an official release of Mirai Labs, alesha-pro, Cary Palmer, Qwen or Nous Research.
+32 GB card. The smaller-card sizing in the plugin (`plan_vram`) is a port of the K/V cache formulas and measured
+constants in those same launchers (mirai-s-ada "Tiered KV sizing", Kintsugi v1.2.5 "VRAM line"). Nothing here is an official release of Mirai Labs, alesha-pro, Cary Palmer, Qwen or Nous Research.

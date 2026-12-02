@@ -7,8 +7,9 @@ hermes-local-27b installer — sets up "Mirai (local)" and "Kintsugi (local)" in
       [-ReuseFrom <folder>] [-PortBase 18093] [-NoSmokeTest]
 
 What it does (nothing is deleted; every download is SHA-256 verified):
-  1. Checks: Windows x64, an NVIDIA GPU with 32 GB (one-click is tested on an RTX 5090 only), driver >= 580,
-     Hermes >= 0.23 on PATH, free disk space.
+  1. Checks: Windows x64, an NVIDIA GPU with 12 GB or more, driver >= 580, Hermes >= 0.23 on PATH, free disk
+     space. Cards under 32 GB (RTX 5070, 5080, 4070, 3060 12 GB, ...) get "smaller card mode": part of the chat memory sits in
+     system RAM, and the plugin sizes it to the card each time a model starts (docs\OTHER-GPUS.md).
   2. Downloads the models (Hugging Face) and Cary Palmer's Kintsugi-27B Windows bundle (GitHub release).
   3. Mirai engine: from -MiraiEngineZip, else built from source if Visual Studio 2022 C++ + CUDA 13 are installed,
      else skipped (Kintsugi still works; see docs\MIRAI-ENGINE.md).
@@ -26,7 +27,8 @@ param(
     [int]$PortBase = 18093,
     [switch]$NoTheme,
     [switch]$NoSmokeTest,
-    [switch]$Yes
+    [switch]$Yes,
+    [int]$TestVramMiB = 0      # testing only: install as if the card had this much video memory
 )
 $ErrorActionPreference = 'Stop'
 $Repo = Split-Path $PSScriptRoot -Parent
@@ -38,6 +40,8 @@ function Say($m, $c = 'Gray') { Write-Host $m -ForegroundColor $c; Add-Content -
 # Runs hermes and appends its output to the log as UTF-8 (5.1's *>> would write UTF-16).
 function Invoke-HermesLogged { & hermes @args 2>&1 | ForEach-Object { Add-Content -Path $Log -Value "$_" -Encoding UTF8 } }
 function Fail($m) { Say "STOP  $m" Red; Say "Log: $Log" Red; exit 1 }
+# tar.exe (built into Windows 10/11), not Expand-Archive: that breaks when Windows PowerShell is started from PowerShell 7.
+function Expand-Zip($zip, $dest) { New-Item -ItemType Directory -Force $dest | Out-Null; & tar.exe -xf $zip -C $dest; if ($LASTEXITCODE -ne 0) { Fail "could not unzip $zip" } }
 
 # ── pinned downloads (url, sha256, relative destination) ────────────────────────────────────────────────────────
 $Files = @(
@@ -63,7 +67,8 @@ Say "hermes-local-27b installer" Cyan
 Say "  install folder : $InstallDir"
 Say "  Hermes profile : $HermesProfile  ($ProfileHome)"
 Say "  models         : $Models   downloads up to ~$([math]::Round((($Needed | ForEach-Object { $_.gb }) | Measure-Object -Sum).Sum + 0.7,1)) GB"
-if (-not $Yes) { if ((Read-Host 'Continue? (y/n)') -notmatch '^[yY]') { exit 0 } }
+# "$(...)": with no console input Read-Host returns $null, and "$null -notmatch" is False, which would mean "yes".
+if (-not $Yes) { if ("$(Read-Host 'Continue? (y/n)')" -notmatch '^[yY]') { Say 'Nothing installed.'; exit 0 } }
 
 # ── 1. checks ───────────────────────────────────────────────────────────────────────────────────────────────────
 if (-not [Environment]::Is64BitOperatingSystem) { Fail 'Windows x64 is required.' }
@@ -71,7 +76,19 @@ $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
 if (-not $smi) { Fail 'No NVIDIA GPU found (nvidia-smi missing). This installer needs an NVIDIA card.' }
 $gpu = (& nvidia-smi --query-gpu=name,memory.total,driver_version,compute_cap --format=csv,noheader,nounits | Select-Object -First 1).Split(',') | ForEach-Object { $_.Trim() }
 Say "GPU  $($gpu[0])  $($gpu[1]) MiB  driver $($gpu[2])  compute $($gpu[3])"
-if ([int]$gpu[1] -lt 31000) { Fail "One-click is tested on 32 GB cards (RTX 5090) only; this card has $($gpu[1]) MiB. See docs\OTHER-GPUS.md for the manual setup." }
+$VramMiB = if ($TestVramMiB) { $TestVramMiB } else { [int]$gpu[1] }
+if ($VramMiB -lt 11500) { Fail "These models need an NVIDIA card with at least 12 GB of video memory; this card has $VramMiB MiB." }
+$RamGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+# Smaller cards (12-24 GB, e.g. RTX 5070 / 5080 / 4070 / 4080): the weights stay on the card, and the part of the
+# chat memory (K/V cache) that doesn't fit spills into system RAM. The plugin sizes that split each time a model
+# starts, from the card's free memory (Cary Palmer's formulas). The window is picked from the PC's RAM.
+$SmallCard = $VramMiB -lt 31000
+$Ctx = 262144
+if ($SmallCard) {
+    $Ctx = if ($RamGB -ge 30) { 262144 } elseif ($RamGB -ge 22) { 131072 } else { 65536 }
+    Say "Smaller card mode: $VramMiB MiB video memory, $RamGB GB RAM -> $([math]::Round($Ctx/1000))K-token chat window" Cyan
+    if ($RamGB -lt 15) { Say 'note  16 GB of RAM or more is recommended; with less, close other programs while chatting.' Yellow }
+}
 if ([double]($gpu[2].Split('.')[0]) -lt 580) { Fail "NVIDIA driver 580 or newer is required (Kintsugi's engine); you have $($gpu[2])." }
 $hv = (& hermes --version 2>$null | Select-Object -First 1)
 if (-not $hv) { Fail 'Hermes was not found on PATH. Install the Hermes desktop app first (it adds the hermes command).' }
@@ -111,7 +128,7 @@ if ($WantKintsugi) {
         if ($ReuseFrom) { $c = Get-ChildItem $ReuseFrom -Recurse -File -Filter 'Kintsugi-27B-v1.2.5-win-x64.zip' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c -and (Get-Sha $c.FullName) -eq $want) { Copy-Item $c.FullName $zip -Force } }
         if (-not ((Test-Path $zip) -and (Get-Sha $zip) -eq $want)) { Say 'get   Kintsugi-27B v1.2.5 Windows bundle'; & curl.exe -L --fail --retry 5 -C - -o $zip $KintsugiZipUrl }
         if ((Get-Sha $zip) -ne $want) { Fail 'Kintsugi bundle checksum does not match its SHA256SUMS.txt' }
-        Expand-Archive -Force $zip (Join-Path $InstallDir 'kintsugi\bundle')
+        Expand-Zip $zip (Join-Path $InstallDir 'kintsugi\bundle')
     }
     Say 'ok    Kintsugi engine (Cary Palmer, v1.2.5)' Green
 }
@@ -121,10 +138,18 @@ $MiraiExe = Join-Path $InstallDir 'build\bin\llama-server.exe'
 # Prebuilt engine for RTX 50 cards (compute 12.0), built from the same pinned commits; see the GitHub release notes.
 $Sm120Url = 'https://github.com/HoboStank/hermes-local-27b/releases/download/mirai-engine-sm120-v1/mirai-s-ada-engine-sm120-win-x64.zip'
 $Sm120Sha = '4393a40974da7bc3b853eb2393ab34532c99c3c4a08772b835ce7bd7c7717be6'
+# Same source, built for RTX 30 (sm_86) and RTX 40 (sm_89).
+$Sm8xUrl = 'https://github.com/HoboStank/hermes-local-27b/releases/download/mirai-engine-sm86-sm89-v1/mirai-s-ada-engine-sm86-sm89-win-x64.zip'
+$Sm8xSha = '25012778ca3150dbcaca9f44a32dd97b5c3e7d6c31ef35b6685fdd1a0e5e34c3'
 $ReuseEngine = $ReuseFrom -and (Test-Path (Join-Path $ReuseFrom 'build\bin\llama-server.exe'))
-if ($WantMirai -and -not (Test-Path $MiraiExe) -and -not $MiraiEngineZip -and -not $ReuseEngine -and $gpu[3] -eq '12.0') {
-    $MiraiEngineZip = $Sm120Url; $MiraiEngineSha256 = $Sm120Sha
-    Say 'RTX 50 card: using the prebuilt Mirai engine (sm_120) instead of building it' Cyan
+if ($WantMirai -and -not (Test-Path $MiraiExe) -and -not $MiraiEngineZip -and -not $ReuseEngine) {
+    if ($gpu[3] -eq '12.0') {
+        $MiraiEngineZip = $Sm120Url; $MiraiEngineSha256 = $Sm120Sha
+        Say 'RTX 50 card: using the prebuilt Mirai engine (sm_120) instead of building it' Cyan
+    } elseif ($gpu[3] -in '8.6', '8.9') {
+        $MiraiEngineZip = $Sm8xUrl; $MiraiEngineSha256 = $Sm8xSha
+        Say "RTX $(if ($gpu[3] -eq '8.9') { '40' } else { '30' }) card: using the prebuilt Mirai engine (sm_86/sm_89) instead of building it" Cyan
+    }
 }
 if ($WantMirai -and -not (Test-Path $MiraiExe)) {
     if ($MiraiEngineZip) {
@@ -137,7 +162,7 @@ if ($WantMirai -and -not (Test-Path $MiraiExe)) {
         } else { Copy-Item $MiraiEngineZip $z -Force }
         if ($MiraiEngineSha256 -and (Get-Sha $z) -ne $MiraiEngineSha256.ToLower()) { Move-Item $z "$z.bad" -Force; Fail 'Mirai engine zip checksum mismatch (kept as .bad)' }
         New-Item -ItemType Directory -Force (Split-Path $MiraiExe) | Out-Null
-        Expand-Archive -Force $z (Join-Path $InstallDir 'build\bin')
+        Expand-Zip $z (Join-Path $InstallDir 'build\bin')
         if (-not (Test-Path $MiraiExe)) { Fail 'The engine zip did not contain llama-server.exe at its top level.' }
         Say 'ok    Mirai engine (prebuilt zip, verified)' Green
     } elseif ($ReuseFrom -and (Test-Path (Join-Path $ReuseFrom 'build\bin\llama-server.exe'))) {
@@ -173,6 +198,12 @@ $ports = @{ 'mirai-launch.json' = $PortBase; 'kintsugi-launch.json' = $PortBase 
 foreach ($n in $ports.Keys) {
     $j = Get-Content (Join-Path $Repo "config\$n") -Raw | ConvertFrom-Json
     $j.port = $ports[$n]
+    if ($SmallCard) {
+        $eng = $n.Split('-')[0]
+        # mirai: q8_0 cache, vision encoder on the CPU (Cary's 12 GB defaults); kintsugi: q4_0, vision on the GPU from 16 GB
+        $plan = [ordered]@{ engine = $eng; ctx = $Ctx; kv = $(if ($eng -eq 'mirai') { 'q8_0' } else { 'q4_0' }); vision = $(if ($eng -eq 'mirai') { 'cpu' } else { 'auto' }) }
+        $j | Add-Member -NotePropertyName vram_plan -NotePropertyValue $plan -Force
+    }
     # No BOM: Windows PowerShell 5.1's "-Encoding UTF8" adds one and Python's json.load rejects it.
     [IO.File]::WriteAllText((Join-Path $InstallDir $n), ($j | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
 }
@@ -187,8 +218,9 @@ if (-not (Test-Path $ProfileHome)) { Fail "could not create Hermes profile $Herm
 $Backup = Join-Path $ProfileHome ("backups\before-local-27b-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force $Backup | Out-Null
 if (Test-Path (Join-Path $ProfileHome 'config.yaml')) { Copy-Item (Join-Path $ProfileHome 'config.yaml') $Backup }; if (Test-Path (Join-Path $ProfileHome '.env')) { Copy-Item (Join-Path $ProfileHome '.env') $Backup }
-$primary = if ($WantMirai) { @('mirai-local', 'mirai-uncensored-vision') } else { @('kintsugi-local', 'kintsugi-uncensored-vision') }
-foreach ($kv in @(@('model.provider', $primary[0]), @('model.default', $primary[1]), @('model.context_length', '262144'),
+# 12 GB cards: Kintsugi first (its q4_0 cache keeps ~3x more of the chat on the card than Mirai's, so long chats stay fast)
+$primary = if ($WantMirai -and -not ($WantKintsugi -and $VramMiB -lt 14000)) { @('mirai-local', 'mirai-uncensored-vision') } else { @('kintsugi-local', 'kintsugi-uncensored-vision') }
+foreach ($kv in @(@('model.provider', $primary[0]), @('model.default', $primary[1]), @('model.context_length', "$Ctx"),
                   @('auxiliary.compression.timeout', '900'), @('auxiliary.vision.timeout', '300'), @('auxiliary.approval.timeout', '180'))) {
     Invoke-HermesLogged -p $HermesProfile config set $kv[0] $kv[1]
 }

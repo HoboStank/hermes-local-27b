@@ -8,7 +8,8 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/install-one%20click-1D5FC4?style=for-the-badge" alt="One click install"></a>
   <a href="RESULTS.md"><img src="https://img.shields.io/badge/results-raw%20files%20included-0B2545?style=for-the-badge" alt="Raw results included"></a>
-  <a href="https://github.com/HoboStank/hermes-local-27b/releases/tag/mirai-engine-sm120-v1"><img src="https://img.shields.io/badge/RTX%2050-prebuilt%20engine-1D5FC4?style=for-the-badge" alt="Prebuilt engine for RTX 50"></a>
+  <a href="docs/MIRAI-ENGINE.md"><img src="https://img.shields.io/badge/RTX%2030%20%C2%B7%2040%20%C2%B7%2050-prebuilt%20engines-1D5FC4?style=for-the-badge" alt="Prebuilt engines for RTX 30, 40 and 50"></a>
+  <a href="docs/OTHER-GPUS.md"><img src="https://img.shields.io/badge/cards-12%20GB%2B-1D5FC4?style=for-the-badge" alt="Runs on 12 GB+ cards"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0B2545?style=for-the-badge" alt="MIT license"></a>
 </p>
 
@@ -44,18 +45,27 @@ Both run with alesha-pro's **refusal-direction vector** (applied at run time wit
 
 ## Install
 
-**One click, for a 32 GB NVIDIA card (RTX 5090):**
+**For any NVIDIA RTX 30, 40 or 50 card with 12 GB or more** (RTX 3060 12 GB, 3080, 3090, 4070, 4080, 4090, 5070, 5080, 5090...):
 
-1. Install the Hermes desktop app.
-2. Download this repo (green **Code** button > **Download ZIP**) and unzip it.
-3. Double-click [`install/Install.cmd`](install/Install.cmd).
+1. Install the [Hermes desktop app](https://github.com/NousResearch/hermes-agent) and open it once.
+2. Open **PowerShell** (Start menu > type `PowerShell` > Enter), paste this line and press Enter:
+
+   ```powershell
+   irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/main/setup.ps1 | iex
+   ```
+
+3. Type `y` when it shows the download size, then wait (about 23 GB, so it can take a while).
 4. In Hermes: pick the **`local-27b`** profile > **New session** > choose **Mirai (local)** or **Kintsugi (local)**.
+
+Rather not paste a command? Download this repo (green **Code** button > **Download ZIP**), unzip it and double-click
+[`install/Install.cmd`](install/Install.cmd). Same installer.
 
 The installer:
 
 - checks your GPU, driver (580+), Hermes (0.23+) and disk space;
+- on cards under 32 GB, switches to [smaller card mode](docs/OTHER-GPUS.md): part of the chat memory goes in system RAM, sized to your card each time a model starts;
 - downloads about 23 GB of models, checking every file against its published SHA-256;
-- on RTX 50 cards, downloads the [prebuilt Mirai engine](docs/MIRAI-ENGINE.md) (no Visual Studio needed);
+- on RTX 30, 40 and 50 cards, downloads the [prebuilt Mirai engine](docs/MIRAI-ENGINE.md) (no Visual Studio needed);
 - creates the Hermes profile, installs the plugin and the optional Glacier theme;
 - runs one test chat per model and prints `PASS` for each.
 
@@ -104,20 +114,22 @@ An optional ice-blue (#E8F2FF) theme for the Hermes desktop app: frosted panels,
 
 ## Other cards
 
-| Card | Kintsugi | Mirai |
-|---|---|---|
-| **32 GB** (RTX 5090) | One click, tested | One click, tested |
-| **16-24 GB** | Manual, should work | Manual, shorter context |
-| **12 GB** (RTX 5070, 4070, 3060) | Manual, built for 12 GB | Doesn't fit |
+| Card | Kintsugi | Mirai | How it was tested |
+|---|---|---|---|
+| **32 GB** (RTX 5090) | One click | One click | on the card |
+| **16-24 GB** (RTX 5080, 5070 Ti, 4080, 4090, 3090) | One click | One click | 5090 held to a 5080's free memory |
+| **12 GB** (RTX 5070, 4070, 3060, 3080) | One click, default | One click | 5090 held to a 5070's free memory |
 
-Not tested by me yet. Settings and steps: [docs/OTHER-GPUS.md](docs/OTHER-GPUS.md). Got it running on another card? Open an issue with your results and I'll add them with credit.
+Mirai's engine comes prebuilt for RTX 30, 40 and 50 cards (same source, [releases](https://github.com/HoboStank/hermes-local-27b/releases)). The RTX 30/40 build passed the same fit, needle, image and refusal tests on the 5090 through its portable code; runs on real RTX 30/40 cards are still to come. RTX 20 cards (2060 12 GB) get Kintsugi only, unless Visual Studio 2022 C++ and CUDA 13 are installed to build Mirai's engine.
+
+Both models fit both smaller cards, read back a code hidden in a 43K-token prompt and read a test image. Speed on a real 5070/5080 isn't measured yet. Details, numbers and how it works (Cary Palmer's tiered cache): [docs/OTHER-GPUS.md](docs/OTHER-GPUS.md). Got one of these cards? Run `tests/speed_test.py`, open an issue, and I'll add your numbers with credit.
 
 ## What's in here
 
 | Path | What |
 |---|---|
 | [`plugin/local-27b/`](plugin/local-27b/) | The Hermes model-provider plugin. Registers both models, starts and stops the engines. |
-| [`config/`](config/) | Launch settings per model (flags mirror Cary's own launchers, tuned for 32 GB). |
+| [`config/`](config/) | Launch settings per model (flags mirror Cary's own launchers, tuned for 32 GB; the plugin resizes them for smaller cards). |
 | [`install/`](install/) | The one-click installer. |
 | [`engine/`](engine/) | Build script for the Mirai engine. |
 | [`theme/`](theme/) | The Glacier desktop theme. |
