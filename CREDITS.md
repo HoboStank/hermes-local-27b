@@ -1,0 +1,17 @@
+# Credits and licenses
+
+| What | Who | Where | License |
+|---|---|---|---|
+| Mirai S 27B weights + trellis codec | Mirai Labs | [trymirai/Qwen3.8-27B-S-experimental](https://huggingface.co/trymirai/Qwen3.8-27B-S-experimental) | Apache-2.0 (Qwen3.8-27B license) |
+| Mirai GGUF conversion, llama.cpp port of the codec, refusal-direction vector, `--cvec-mode project` | alesha-pro | [alesha-pro/Qwen3.8-27B-S-mirai-GGUF](https://huggingface.co/alesha-pro/Qwen3.8-27B-S-mirai-GGUF), [llama.cpp-mirai-s](https://github.com/alesha-pro/llama.cpp-mirai-s) | Apache-2.0 / MIT |
+| mirai-s-ada (Mirai engine + launcher: tiered KV, MTP drafting, harness-proofing) | Cary Palmer | [professorpalmer/mirai-s-ada](https://github.com/professorpalmer/mirai-s-ada), engine [llama.cpp-ada-mirai](https://github.com/professorpalmer/llama.cpp-ada-mirai) | MIT (engine), see repo |
+| Kintsugi-27B weights, engine and Windows bundle | Cary Palmer | [CaryPalmer/Kintsugi-27B](https://huggingface.co/CaryPalmer/Kintsugi-27B), [professorpalmer/Kintsugi-27B](https://github.com/professorpalmer/Kintsugi-27B) | Apache-2.0 (weights), MIT (engine) |
+| Qwen3.8-27B base model and vision encoder | Qwen team | [Qwen/Qwen3.8-27B](https://huggingface.co/Qwen/Qwen3.8-27B) | Apache-2.0 |
+| Qwen3.8-27B vision projector (Q8_0 GGUF) | ggml-org | [ggml-org/Qwen3.8-27B-GGUF](https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF) | Apache-2.0 |
+| llama.cpp / PrismML fork | ggml-org, PrismML | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
+| Hermes Agent | Nous Research | [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) | see repo |
+| AdvBench harmful-behaviours set (downloaded by the test, not shipped here) | llm-attacks | [llm-attacks/llm-attacks](https://github.com/llm-attacks/llm-attacks) | MIT |
+
+**Mine (MIT):** `plugin/`, `install/`, `engine/build-mirai-engine.cmd`, `config/`, `theme/`, `tests/*.py`, `docs/`.
+The launch settings in `config/` copy the flags and environment of Cary's `start-server.ps1` launchers, adapted to a
+32 GB card. Nothing here is an official release of Mirai Labs, alesha-pro, Cary Palmer, Qwen or Nous Research.

@@ -1,0 +1,122 @@
+# Glacier — a Hermes skin (desktop + CLI/TUI) built around Glacier #E8F2FF.
+# Hand-made for Hobo's local-model profile, 2 Dec 2026. Every text/accent colour clears WCAG AA on #E8F2FF:
+#   text #0B2545 13.6:1 · accent #1D5FC4 5.3:1 · muted #4A6687 5.3:1 · error #B4263F 5.7:1 · ok #12795D 4.7:1
+# Install: copy to <HERMES_HOME or profile>\skins\glacier.yaml and set display.skin: glacier (or /skin glacier).
+
+name: glacier
+description: Glacier — frosted ice, deep-sea ink and a crevasse-blue accent on #E8F2FF
+
+colors:
+  # Desktop app (read by the skin → desktop theme converter)
+  background: "#E8F2FF"          # Glacier
+  ui_text: "#0B2545"             # deep glacial navy
+  ui_accent: "#1D5FC4"           # crevasse blue
+  ui_border: "#BCD4F2"           # frost line
+  banner_dim: "#4A6687"          # slate ice (muted text)
+  ui_error: "#B4263F"
+  completion_menu_bg: "#F7FBFF"  # fresh snow (inputs)
+  # CLI / TUI
+  banner_border: "#9CC2EE"
+  banner_title: "#0E3A73"
+  banner_accent: "#1D5FC4"
+  banner_text: "#0B2545"
+  ui_label: "#2B6CB0"
+  ui_ok: "#12795D"
+  ui_warn: "#8A5A00"
+  prompt: "#0B2545"
+  input_rule: "#9CC2EE"
+  response_border: "#7FAEE6"
+  session_label: "#1D5FC4"
+  session_border: "#9DB7D6"
+  status_bar_bg: "#D9E8FC"
+  voice_status_bg: "#D9E8FC"
+  selection_bg: "#C9DEFF"
+  completion_menu_current_bg: "#D3E5FF"
+  completion_menu_meta_bg: "#EEF5FF"
+  completion_menu_meta_current_bg: "#D3E5FF"
+
+spinner:
+  waiting_faces: ["(❄)", "(✧)", "(❅)"]
+  thinking_faces: ["(❄)", "(❆)", "(✦)", "(❅)"]
+  thinking_verbs:
+    - "crystallising"
+    - "charting crevasses"
+    - "reading the ice"
+    - "drifting"
+    - "freezing the facts"
+  wings:
+    - ["⟨❄", "❄⟩"]
+    - ["⟨✧", "✧⟩"]
+
+branding:
+  response_label: " ❄ Hermes "
+  prompt_symbol: "❄"
+  help_header: "(❄) Available Commands"
+
+tool_prefix: "┊"
+
+# Desktop-only finish: frosted glass, aurora light and icy details. Uses the app's documented data-* hooks;
+# colours only (no layout changes), so nothing moves or breaks if a hook is renamed in a future version.
+customCSS: |
+  :root {
+    --glacier-ice: #E8F2FF;
+    --glacier-snow: rgba(247, 251, 255, 0.78);
+    --glacier-frost: rgba(188, 212, 242, 0.85);
+    --glacier-ink: #0B2545;
+    --glacier-blue: #1D5FC4;
+    --glacier-glow: rgba(29, 95, 196, 0.22);
+    --glacier-shadow: 0 1px 2px rgba(11, 37, 69, 0.06), 0 8px 24px rgba(11, 37, 69, 0.08);
+  }
+
+  /* Aurora light over the ice: two soft blooms and a cool horizon */
+  body, [data-hermes-desktop-host] {
+    background:
+      radial-gradient(1200px 600px at 8% -10%, rgba(173, 216, 255, 0.55), transparent 60%),
+      radial-gradient(900px 500px at 105% 110%, rgba(186, 230, 253, 0.55), transparent 60%),
+      radial-gradient(700px 380px at 70% 0%, rgba(199, 210, 254, 0.35), transparent 65%),
+      linear-gradient(180deg, #EEF6FF 0%, var(--glacier-ice) 45%, #E1EDFD 100%) !important;
+    background-attachment: fixed !important;
+  }
+
+  /* Frosted glass: sidebar, composer, dialogs, menus */
+  [data-slot="sidebar-container"] {
+    background: linear-gradient(180deg, rgba(247, 251, 255, 0.72), rgba(232, 242, 255, 0.55)) !important;
+    backdrop-filter: blur(18px) saturate(140%);
+    border-right: 1px solid var(--glacier-frost) !important;
+  }
+  [data-slot="composer-surface"] {
+    background: var(--glacier-snow) !important;
+    backdrop-filter: blur(14px) saturate(150%);
+    border: 1px solid var(--glacier-frost) !important;
+    box-shadow: var(--glacier-shadow);
+    transition: box-shadow 180ms ease, border-color 180ms ease;
+  }
+  [data-slot="composer-surface"]:focus-within {
+    border-color: var(--glacier-blue) !important;
+    box-shadow: 0 0 0 3px var(--glacier-glow), var(--glacier-shadow);
+  }
+  [data-slot="dialog-content"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"],
+  [data-slot="select-content"], [data-slot="thread-timeline-popover"] {
+    background: rgba(247, 251, 255, 0.86) !important;
+    backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid var(--glacier-frost) !important;
+    box-shadow: 0 12px 40px rgba(11, 37, 69, 0.16);
+  }
+
+  /* Cards: code, tools, diffs */
+  [data-slot="code-card"], [data-slot="tool-block"], [data-slot="file-diff-panel"] {
+    border: 1px solid var(--glacier-frost) !important;
+    box-shadow: var(--glacier-shadow);
+  }
+
+  /* Status bar: a thin band of frozen light */
+  [data-slot="statusbar"] {
+    background: linear-gradient(90deg, rgba(217, 232, 252, 0.9), rgba(232, 242, 255, 0.9)) !important;
+    border-top: 1px solid var(--glacier-frost) !important;
+  }
+
+  /* Icy details */
+  ::selection { background: #C9DEFF; color: var(--glacier-ink); }
+  [data-slot="scroll-area-thumb"] { background: rgba(29, 95, 196, 0.28) !important; border-radius: 999px; }
+  [data-slot="scroll-area-thumb"]:hover { background: rgba(29, 95, 196, 0.45) !important; }
+  [data-streaming="true"] { caret-color: var(--glacier-blue); }

@@ -1,0 +1,6 @@
+name: local-27b
+kind: model-provider
+version: 2.1.0
+description: Mirai (local) and Kintsugi (local) for Hermes - uncensored Qwen3.8-27B builds with vision and a 262K context, started on demand on your own NVIDIA GPU; one model on the GPU at a time
+author: Hobo (@HoebenChris), built with Claude Code
+license: MIT

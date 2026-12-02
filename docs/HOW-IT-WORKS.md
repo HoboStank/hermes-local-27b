@@ -1,0 +1,40 @@
+# How it works
+
+1. **Provider plugin.** `plugin/local-27b/` is a Hermes *model-provider plugin* (Hermes loads it from
+   `<profile>/plugins/model-providers/`). It registers two OpenAI-compatible providers, `mirai-local` and
+   `kintsugi-local`, each with one model and its capabilities (vision, tools, reasoning, 262,144 context).
+2. **Start on demand.** Hermes calls the provider's `build_api_kwargs_extras` hook for every request it builds. The
+   plugin uses that moment to check the model's server (`/health`). If it isn't running, it stops the *other* local
+   model (only one fits in 32 GB), starts this one hidden (no console window, detached from Hermes), and waits until
+   it answers. Settings come from `<install>/mirai-launch.json` / `kintsugi-launch.json`.
+3. **Idle unload.** The engines' own `--sleep-idle-seconds 900` unloads the model after 15 idle minutes; the next
+   request reloads it. The server process stays (a few MB of RAM) so there is nothing to restart.
+4. **Key.** The engines and Hermes share one random key: `<install>/state/api-key.txt` (passed with
+   `--api-key-file`, so it never shows in the process list) and `MIRAI_LOCAL_API_KEY` in the profile's `.env`.
+5. **Reasoning effort.** Hermes's effort maps to the engines' `reasoning_effort` (`low`/`medium`); "none" turns
+   thinking off through `chat_template_kwargs`.
+
+## Hermes gateway lessons (troubleshooting)
+
+The Hermes desktop app reaches a profile through a *gateway*. Three things bit me:
+
+- **`profile_parked`.** If another profile runs its own gateway, the main gateway may serve only the default
+  profile and every other profile shows "Gateway inaccessible (profile_parked)". Proper fix: let the main gateway
+  serve all profiles (`gateway.multiplex_profiles: true` in the default profile's `config.yaml`) and mark each
+  profile that must keep its own gateway with `gateway.standalone: true` in *its* `config.yaml`. Setting the
+  multiplex flag **without** marking those profiles makes the main gateway refuse to start ("Cannot reserve gateway
+  profiles … already owns profile"), which also takes its chat bots offline. Back up both configs first.
+- **`profile_mismatch`.** Once the main gateway serves several profiles, a profile still marked
+  `gateway.standalone: true` gets routed to the main gateway by the app and refused. Remove the standalone line from
+  profiles you want the main gateway to serve (stop that profile's own gateway *first*, or Hermes marks it parked).
+- **Plugin changes need a restart.** Hermes reads plugin code once per process. Hermes updates already restart the
+  gateways. After changing this plugin, re-run the installer (it restarts the right gateway), or run
+  `hermes gateway restart` (main gateway) / `hermes -p <profile> gateway stop` (standalone profile).
+
+## Files the installer writes
+
+- `<install folder>`: models, engines, launch settings, `state/`, `logs/`.
+- `<HERMES_HOME>/profiles/<profile>/`: `config.yaml` (model, side-task timeouts), `.env` (`MIRAI_LOCAL_API_KEY`),
+  `plugins/model-providers/local-27b/` (+ `root.txt` pointing at the install folder), `skins/glacier.yaml`.
+  Previous copies go to `<profile>/backups/before-local-27b-<time>/`.
+- `<HERMES_HOME>/desktop-plugins/glacier-theme/` (optional theme; shared by all profiles).

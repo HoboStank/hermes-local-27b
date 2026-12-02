@@ -1,0 +1,6 @@
+# local state never goes in the repo
+state/
+logs/
+*.log
+__pycache__/
+*.pyc
