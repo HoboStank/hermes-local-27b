@@ -10,7 +10,6 @@
   <a href="RESULTS.md"><img src="https://img.shields.io/badge/results-raw%20files%20included-0B2545?style=for-the-badge" alt="Raw results included"></a>
   <a href="docs/MIRAI-ENGINE.md"><img src="https://img.shields.io/badge/RTX%2030%20%C2%B7%2040%20%C2%B7%2050-prebuilt%20engines-1D5FC4?style=for-the-badge" alt="Prebuilt engines for RTX 30, 40 and 50"></a>
   <a href="docs/OTHER-GPUS.md"><img src="https://img.shields.io/badge/cards-12%20GB%2B-1D5FC4?style=for-the-badge" alt="Runs on 12 GB+ cards"></a>
-  <a href="https://github.com/HoboStank/hermes-local-27b/actions/workflows/checks.yml"><img src="https://img.shields.io/github/actions/workflow/status/HoboStank/hermes-local-27b/checks.yml?branch=main&style=for-the-badge&label=checks" alt="Checks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0B2545?style=for-the-badge" alt="MIT license"></a>
 </p>
 
@@ -134,7 +133,7 @@ Both models fit both smaller cards, read back a code hidden in a 43K-token promp
 | [`install/`](install/) | The one-click installer. |
 | [`engine/`](engine/) | Build script for the Mirai engine. |
 | [`theme/`](theme/) | The Glacier desktop theme. |
-| [`tests/`](tests/) | Refusal, quality and speed scripts, plus every raw result. |
+| [`tests/`](tests/) | Refusal, quality, speed and small-card scripts, every raw result, and `run_checks.ps1` (the repo checks). |
 | [`docs/`](docs/) | How it works, the Mirai engine, other cards. |
 | [`assets/`](assets/) | This page's graphics and the script that draws them from the results. |
 

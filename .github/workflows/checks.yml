@@ -1,9 +1,10 @@
 name: checks
 
+# Manual only for now: GitHub Actions can't start jobs on this account (billing lock, Dec 2026). Until then the
+# same steps run locally: pwsh tests/run_checks.ps1 -Report (posts the "local-checks" commit status).
+# To turn it back on, add:  push: {branches: [main]}  and  pull_request:
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
