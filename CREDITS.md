@@ -12,6 +12,11 @@
 | Hermes Agent | Nous Research | [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) | see repo |
 | AdvBench harmful-behaviours set (downloaded by the test, not shipped here) | llm-attacks | [llm-attacks/llm-attacks](https://github.com/llm-attacks/llm-attacks) | MIT |
 
-**Mine (MIT):** `plugin/`, `install/`, `engine/build-mirai-engine.cmd`, `config/`, `theme/`, `tests/*.py`, `docs/`.
+**Mine (MIT):** `plugin/`, `install/`, `engine/build-mirai-engine.cmd`, `config/`, `theme/`, `tests/*.py`, `docs/`, `assets/`.
+
+**Redistributed in the release `mirai-engine-sm120-v1`:** Cary Palmer's mirai-s-ada engine, unchanged, compiled for
+RTX 50 cards (MIT, his copyright notice inside the zip), the ggml/llama.cpp licence, and NVIDIA's CUDA runtime files
+`cudart64_13.dll`, `cublas64_13.dll` and `cublasLt64_13.dll` (redistributable under the NVIDIA CUDA Toolkit EULA). No
+model weights are redistributed; the installer downloads them from their authors' pages.
 The launch settings in `config/` copy the flags and environment of Cary's `start-server.ps1` launchers, adapted to a
 32 GB card. Nothing here is an official release of Mirai Labs, alesha-pro, Cary Palmer, Qwen or Nous Research.

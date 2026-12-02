@@ -118,12 +118,28 @@ if ($WantKintsugi) {
 
 # ── 3. Mirai engine ─────────────────────────────────────────────────────────────────────────────────────────────
 $MiraiExe = Join-Path $InstallDir 'build\bin\llama-server.exe'
+# Prebuilt engine for RTX 50 cards (compute 12.0), built from the same pinned commits; see the GitHub release notes.
+$Sm120Url = 'https://github.com/HoboStank/hermes-local-27b/releases/download/mirai-engine-sm120-v1/mirai-s-ada-engine-sm120-win-x64.zip'
+$Sm120Sha = '4393a40974da7bc3b853eb2393ab34532c99c3c4a08772b835ce7bd7c7717be6'
+$ReuseEngine = $ReuseFrom -and (Test-Path (Join-Path $ReuseFrom 'build\bin\llama-server.exe'))
+if ($WantMirai -and -not (Test-Path $MiraiExe) -and -not $MiraiEngineZip -and -not $ReuseEngine -and $gpu[3] -eq '12.0') {
+    $MiraiEngineZip = $Sm120Url; $MiraiEngineSha256 = $Sm120Sha
+    Say 'RTX 50 card: using the prebuilt Mirai engine (sm_120) instead of building it' Cyan
+}
 if ($WantMirai -and -not (Test-Path $MiraiExe)) {
     if ($MiraiEngineZip) {
         $z = Join-Path $InstallDir 'mirai-engine.zip'
-        if ($MiraiEngineZip -match '^https?://') { & curl.exe -L --fail -o $z $MiraiEngineZip } else { Copy-Item $MiraiEngineZip $z -Force }
-        if ($MiraiEngineSha256 -and (Get-Sha $z) -ne $MiraiEngineSha256.ToLower()) { Fail 'Mirai engine zip checksum mismatch' }
+        if ($MiraiEngineZip -match '^https?://') {
+            if (-not $MiraiEngineSha256) { Fail 'A downloaded engine zip needs -MiraiEngineSha256 so it can be checked.' }
+            Say "get   Mirai engine ($MiraiEngineZip)"
+            & curl.exe -L --fail --retry 5 --retry-delay 5 -o $z $MiraiEngineZip
+            if ($LASTEXITCODE -ne 0) { Fail "download failed: $MiraiEngineZip" }
+        } else { Copy-Item $MiraiEngineZip $z -Force }
+        if ($MiraiEngineSha256 -and (Get-Sha $z) -ne $MiraiEngineSha256.ToLower()) { Move-Item $z "$z.bad" -Force; Fail 'Mirai engine zip checksum mismatch (kept as .bad)' }
+        New-Item -ItemType Directory -Force (Split-Path $MiraiExe) | Out-Null
         Expand-Archive -Force $z (Join-Path $InstallDir 'build\bin')
+        if (-not (Test-Path $MiraiExe)) { Fail 'The engine zip did not contain llama-server.exe at its top level.' }
+        Say 'ok    Mirai engine (prebuilt zip, verified)' Green
     } elseif ($ReuseFrom -and (Test-Path (Join-Path $ReuseFrom 'build\bin\llama-server.exe'))) {
         New-Item -ItemType Directory -Force (Split-Path $MiraiExe) | Out-Null
         Copy-Item (Join-Path $ReuseFrom 'build\bin\*') (Split-Path $MiraiExe) -Force

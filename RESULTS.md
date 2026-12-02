@@ -53,6 +53,10 @@ main multi-profile gateway, Glacier theme applied, then one test chat per model 
 `PASS Kintsugi (local): 391` and `PASS Mirai (local): 391`. The full download path (no `-ReuseFrom`) uses the same
 `curl` + checksum code but has not been timed on a clean PC yet.
 
+**Prebuilt RTX 50 engine** (release `mirai-engine-sm120-v1`): downloaded fresh from GitHub, SHA-256 matched the value
+pinned in the installer, `llama-server --version` printed `commit 07ba0c5` and `--list-devices` found the RTX 5090. It is
+the same build used for every Mirai number on this page.
+
 ## Not tested
 
 Cards other than the RTX 5090; Linux/macOS; long multi-hour agent sessions; refusal rates with very different

@@ -4,13 +4,29 @@ Mirai's weights use a compressed trellis format (custom ggml types 90-93). Stock
 Hermes's own *Local Models* runtime can't load them. You need Cary Palmer's
 [mirai-s-ada](https://github.com/professorpalmer/mirai-s-ada) engine (or alesha-pro's reference fork).
 
-- **RTX 40 cards:** Cary's release zip (`mirai-s-bundle-win-x64.zip`) is built for sm_89. Unzip its `bin\` contents
-  into `<install>\build\bin\` and re-run the installer.
-- **RTX 50 cards (and others):** build from source. Requirements: Visual Studio 2022 (or Build Tools) with
-  "Desktop development with C++", the CUDA 13 toolkit, git. The installer does this automatically when those are
-  present (`engine/build-mirai-engine.cmd`, about 30 min); it pins mirai-s-ada commit `b50ce0a` with the engine at
-  `serve/bundle-20261120` (`07ba0c5`), the code of Cary's 20 Nov release.
-- **A prebuilt zip:** `install.ps1 -MiraiEngineZip <url or path> -MiraiEngineSha256 <sha>` skips the build.
+| Your card | What the installer does |
+|---|---|
+| **RTX 50** (compute 12.0) | Downloads the prebuilt engine from this repo's release [`mirai-engine-sm120-v1`](https://github.com/HoboStank/hermes-local-27b/releases/tag/mirai-engine-sm120-v1) (408 MB, SHA-256 checked), no build needed |
+| **RTX 40** | Use Cary's release zip (`mirai-s-bundle-win-x64.zip`, built for sm_89): unzip its `bin\` contents into `<install>\build\bin\` and re-run the installer |
+| **Anything else** | Builds from source if Visual Studio 2022 (C++) and the CUDA 13 toolkit are installed (about 30 min), otherwise installs Kintsugi only |
 
-After building, copy `cudart64_13.dll`, `cublas64_13.dll` and `cublasLt64_13.dll` from the CUDA `bin\x64` folder next to
-`llama-server.exe` (the installer does this) so the engine doesn't depend on PATH.
+## The prebuilt RTX 50 engine
+
+- **Source:** mirai-s-ada commit `b50ce0a`, engine `serve/bundle-20261120` at `07ba0c5` (the code of Cary's 20 Nov release),
+  unchanged. `llama-server --version` prints `commit 07ba0c5`.
+- **Built with:** [`engine/build-mirai-engine.cmd`](../engine/build-mirai-engine.cmd), MSVC 19.44, CUDA 13.1, on an RTX 5090.
+- **SHA-256:** `4393a40974da7bc3b853eb2393ab34532c99c3c4a08772b835ce7bd7c7717be6` (also pinned in `install/install.ps1`).
+- **Checked:** downloaded fresh from the release, checksum matched, the engine started and found the GPU.
+- **Inside:** the engine, NVIDIA's three CUDA runtime DLLs, Cary's MIT licence, the ggml licence and the third-party notices.
+  Windows may show a SmartScreen "unknown app" note because it isn't code-signed.
+- Don't trust it? Build it yourself with the script above; compilers don't produce byte-identical files, so compare
+  `--version` and the repo's tests rather than hashes.
+
+## Building it yourself
+
+Requirements: Visual Studio 2022 (or Build Tools) with "Desktop development with C++", the CUDA 13 toolkit, git. The
+installer runs `engine/build-mirai-engine.cmd` with the same pinned commits. Afterwards it copies `cudart64_13.dll`,
+`cublas64_13.dll` and `cublasLt64_13.dll` from the CUDA `bin\x64` folder next to `llama-server.exe`, so the engine
+doesn't depend on PATH.
+
+**Any prebuilt zip:** `install.ps1 -MiraiEngineZip <url or path> -MiraiEngineSha256 <sha>` skips the build.

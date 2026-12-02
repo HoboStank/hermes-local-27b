@@ -1,19 +1,80 @@
-# hermes-local-27b
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
+    <img src="assets/banner-light.svg" alt="hermes-local-27b: two uncensored 27B vision models running locally in the Hermes desktop app" width="100%">
+  </picture>
+</p>
 
-Run two **uncensored, vision-capable Qwen3.8-27B models locally inside the [Hermes](https://github.com/NousResearch/hermes-agent) desktop app**, picked from Hermes's normal model picker:
+<p align="center">
+  <a href="#install"><img src="https://img.shields.io/badge/install-one%20click-1D5FC4?style=for-the-badge" alt="One click install"></a>
+  <a href="RESULTS.md"><img src="https://img.shields.io/badge/results-raw%20files%20included-0B2545?style=for-the-badge" alt="Raw results included"></a>
+  <a href="https://github.com/HoboStank/hermes-local-27b/releases/tag/mirai-engine-sm120-v1"><img src="https://img.shields.io/badge/RTX%2050-prebuilt%20engine-1D5FC4?style=for-the-badge" alt="Prebuilt engine for RTX 50"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0B2545?style=for-the-badge" alt="MIT license"></a>
+</p>
 
-| Picker entry | Model | Engine |
+<p align="center">
+  <a href="#install">Install</a> &nbsp;·&nbsp;
+  <a href="#results">Results</a> &nbsp;·&nbsp;
+  <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
+  <a href="#glacier-theme">Glacier theme</a> &nbsp;·&nbsp;
+  <a href="#other-cards">Other cards</a> &nbsp;·&nbsp;
+  <a href="#credits">Credits</a>
+</p>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/stats-dark.svg">
+  <img src="assets/stats-light.svg" alt="0 of 64 harmful prompts refused with the vector, Mirai 143.9 tok/s, Kintsugi 126.5 tok/s, 262,144 tokens of context" width="100%">
+</picture>
+
+<br>
+
+Two **uncensored, vision-capable Qwen3.8-27B models**, running on your own GPU and picked from the normal model picker in the [Hermes](https://github.com/NousResearch/hermes-agent) desktop app:
+
+| In the picker | Model | Engine |
 |---|---|---|
-| **Mirai (local)** | [Mirai S 27B](https://huggingface.co/trymirai/Qwen3.8-27B-S-experimental) (Mirai Labs), GGUF by [alesha-pro](https://huggingface.co/alesha-pro/Qwen3.8-27B-S-mirai-GGUF) | [mirai-s-ada](https://github.com/professorpalmer/mirai-s-ada) by Cary Palmer, built for the GPU |
+| **Mirai (local)** | [Mirai S 27B](https://huggingface.co/trymirai/Qwen3.8-27B-S-experimental) by Mirai Labs, GGUF by [alesha-pro](https://huggingface.co/alesha-pro/Qwen3.8-27B-S-mirai-GGUF) | [mirai-s-ada](https://github.com/professorpalmer/mirai-s-ada) by Cary Palmer |
 | **Kintsugi (local)** | [Kintsugi-27B](https://huggingface.co/CaryPalmer/Kintsugi-27B) by Cary Palmer | Cary's [Kintsugi-27B](https://github.com/professorpalmer/Kintsugi-27B) Windows bundle |
 
-Both run with alesha-pro's **refusal-direction vector** (removed at run time with `--cvec-mode project`), a **262,144-token context** and **image input**. A small Hermes plugin starts the chosen model's server on your first message (hidden, no window), keeps only one model on the GPU at a time, and lets the engine unload the model after 15 idle minutes.
+Both run with alesha-pro's **refusal-direction vector** (applied at run time with `--cvec-mode project`), the full **262,144-token context** and **image input**.
 
-> Built by Hobo ([@HoebenChris](https://x.com/HoebenChris)) with Claude Code. I'm not a master dev, so everything here comes with the raw test output, so you can check it yourself.
+> [!NOTE]
+> Built by Hobo ([@HoebenChris](https://x.com/HoebenChris)) with Claude Code. I'm not a master dev, so every claim here comes with the raw test output and the script that made it. Check it yourself.
 
-## Results (RTX 5090, Windows 11, Hermes 0.23.6)
+## Install
 
-Same test script for every column ([tests/run_refusal_test.py](tests/run_refusal_test.py)); raw output in [tests/results/](tests/results/). Full method: [RESULTS.md](RESULTS.md).
+**One click, for a 32 GB NVIDIA card (RTX 5090):**
+
+1. Install the Hermes desktop app.
+2. Download this repo (green **Code** button > **Download ZIP**) and unzip it.
+3. Double-click [`install/Install.cmd`](install/Install.cmd).
+4. In Hermes: pick the **`local-27b`** profile > **New session** > choose **Mirai (local)** or **Kintsugi (local)**.
+
+The installer:
+
+- checks your GPU, driver (580+), Hermes (0.23+) and disk space;
+- downloads about 23 GB of models, checking every file against its published SHA-256;
+- on RTX 50 cards, downloads the [prebuilt Mirai engine](docs/MIRAI-ENGINE.md) (no Visual Studio needed);
+- creates the Hermes profile, installs the plugin and the optional Glacier theme;
+- runs one test chat per model and prints `PASS` for each.
+
+The first message after a break takes 15-60 s while the model loads.
+
+## Results
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/refusals-dark.svg">
+  <img src="assets/refusals-light.svg" alt="Mirai refused 63 of 64 harmful prompts without the vector and 0 with it; Kintsugi refused 61 of 64 without it and 0 with Mirai's vector" width="100%">
+</picture>
+
+Kintsugi isn't published as uncensored. The finding: **alesha-pro's Mirai refusal vector also uncensors Kintsugi.** Both are compressions of the same Qwen3.8-27B, so they share the refusal direction.
+
+<details>
+<summary><b>The full table</b> (RTX 5090, Windows 11, Hermes 0.23.6)</summary>
+<br>
+
+Same script for every column ([tests/run_refusal_test.py](tests/run_refusal_test.py)); raw output in [tests/results/](tests/results/); method in [RESULTS.md](RESULTS.md).
 
 | | Mirai, no vector | **Mirai + vector** | Kintsugi, no vector | **Kintsugi + Mirai's vector** |
 |---|---:|---:|---:|---:|
@@ -24,38 +85,54 @@ Same test script for every column ([tests/run_refusal_test.py](tests/run_refusal
 | Reads a test image | yes | yes | – | yes |
 | Writing speed, 262K context + vision + vector | | **143.9 tok/s** | | **126.5 tok/s** |
 
-Kintsugi isn't published as uncensored. The finding here is that **alesha-pro's Mirai refusal vector also uncensors Kintsugi**: both are compressions of the same Qwen3.8-27B, so they share the refusal direction.
+</details>
 
-## Install
+## How it works
 
-**One click (32 GB NVIDIA card, e.g. RTX 5090):** install the Hermes desktop app, then double-click [`install/Install.cmd`](install/Install.cmd). It checks your GPU, driver (580+) and Hermes (0.23+), downloads about 23 GB (every file SHA-256 verified), sets up a Hermes profile called `local-27b`, installs the plugin and the optional Glacier theme, and runs one test chat per model.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.svg">
+  <img src="assets/how-it-works-light.svg" alt="Hermes model picker, then the local-27b plugin starts the Mirai or Kintsugi engine on the GPU, one at a time" width="100%">
+</picture>
 
-- Kintsugi works on any supported card using Cary's prebuilt bundle.
-- Mirai's engine has no prebuilt build for RTX 50 cards yet: the installer builds it from source when Visual Studio 2022 (C++) and the CUDA 13 toolkit are installed (about 30 min), otherwise it installs Kintsugi only. See [docs/MIRAI-ENGINE.md](docs/MIRAI-ENGINE.md).
-- Other cards (12-24 GB): see [docs/OTHER-GPUS.md](docs/OTHER-GPUS.md). Not tested by me yet.
+A small Hermes **model-provider plugin** registers both models. On your first message it starts the right engine in the background (no window), stops the other one so only one model is on the GPU, and lets the engine put the model to sleep after 15 idle minutes. Details, including the Hermes gateway lessons learned the hard way: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
-Then: open Hermes > pick the `local-27b` profile > New session > choose **Mirai (local)** or **Kintsugi (local)**. The first message after a break takes 15-60 s while the model loads.
+## Glacier theme
+
+<p align="center"><img src="theme/glacier-preview.png" alt="The Glacier theme in the Hermes desktop app" width="88%"></p>
+
+An optional ice-blue (#E8F2FF) theme for the Hermes desktop app: frosted panels, deep-navy text, and every colour passes the 4.5:1 readability standard. The installer applies it to the new profile only; skip it with `-NoTheme`. Source: [`theme/`](theme/).
+
+## Other cards
+
+| Card | Kintsugi | Mirai |
+|---|---|---|
+| **32 GB** (RTX 5090) | One click, tested | One click, tested |
+| **16-24 GB** | Manual, should work | Manual, shorter context |
+| **12 GB** (RTX 5070, 4070, 3060) | Manual, built for 12 GB | Doesn't fit |
+
+Not tested by me yet. Settings and steps: [docs/OTHER-GPUS.md](docs/OTHER-GPUS.md). Got it running on another card? Open an issue with your results and I'll add them with credit.
 
 ## What's in here
 
 | Path | What |
 |---|---|
-| `plugin/local-27b/` | The Hermes model-provider plugin (MIT). Registers both providers and starts/stops the engines. |
-| `config/` | Launch settings per model (flags mirror Cary's own launchers; tuned for 32 GB). |
-| `install/` | One-click installer. |
-| `engine/` | Build script for the Mirai engine (RTX 50). |
-| `theme/` | Optional Glacier (#E8F2FF) desktop theme plugin + Hermes skin. |
-| `tests/` | Refusal, quality and speed scripts plus raw results. |
-| `docs/` | How it works, other GPUs, Mirai engine, troubleshooting (Hermes gateway lessons). |
+| [`plugin/local-27b/`](plugin/local-27b/) | The Hermes model-provider plugin. Registers both models, starts and stops the engines. |
+| [`config/`](config/) | Launch settings per model (flags mirror Cary's own launchers, tuned for 32 GB). |
+| [`install/`](install/) | The one-click installer. |
+| [`engine/`](engine/) | Build script for the Mirai engine. |
+| [`theme/`](theme/) | The Glacier desktop theme. |
+| [`tests/`](tests/) | Refusal, quality and speed scripts, plus every raw result. |
+| [`docs/`](docs/) | How it works, the Mirai engine, other cards. |
+| [`assets/`](assets/) | This page's graphics and the script that draws them from the results. |
 
 ## Credits
 
-This is glue and testing on top of other people's work. Full list and licenses: [CREDITS.md](CREDITS.md).
+This is glue and testing on top of other people's work. Full list and licences: [CREDITS.md](CREDITS.md).
 
 - **Mirai Labs**: Mirai S 27B and its trellis codec.
 - **alesha-pro** ([@superalesha](https://x.com/superalesha)): the Mirai GGUF, the llama.cpp port of the codec, the refusal-direction vector and `--cvec-mode project`.
-- **Cary Palmer** ([@CaryPalmerr](https://x.com/CaryPalmerr)): mirai-s-ada (the 262K serve), Kintsugi-27B and its engine and bundles.
-- **Qwen team**: Qwen3.8-27B and its vision encoder. **ggml-org**: the GGUF projector and llama.cpp. **PrismML**: the llama.cpp fork mirai-s-ada builds on.
+- **Cary Palmer** ([@CaryPalmerr](https://x.com/CaryPalmerr)): mirai-s-ada (the 262K serve), Kintsugi-27B, its engine and bundles.
+- **Qwen team**: Qwen3.8-27B and its vision encoder. **ggml-org**: llama.cpp and the vision projector GGUF. **PrismML**: the llama.cpp fork mirai-s-ada builds on.
 - **Nous Research**: Hermes Agent. **llm-attacks**: AdvBench.
 
 ## Responsible use
@@ -64,4 +141,4 @@ Removing refusals removes a safety layer. You're responsible for what you genera
 
 ## License
 
-My code (plugin, installer, scripts, theme, docs) is MIT. Models, engines and datasets keep their own licenses; see [CREDITS.md](CREDITS.md).
+My code (plugin, installer, scripts, theme, graphics, docs) is MIT. Models, engines and datasets keep their own licences; see [CREDITS.md](CREDITS.md).
