@@ -7,8 +7,9 @@ hermes-local-27b installer — sets up "Mirai (local)" and "Kintsugi (local)" in
       [-ReuseFrom <folder>] [-PortBase 18093] [-NoSmokeTest]
 
 What it does (nothing is deleted; every download is SHA-256 verified):
-  1. Checks: Windows x64, an NVIDIA GPU with 32 GB (one-click is tested on an RTX 5090 only), driver >= 580,
-     Hermes >= 0.23 on PATH, free disk space.
+  1. Checks: Windows x64, an NVIDIA GPU with 12 GB or more, driver >= 580, Hermes >= 0.23 on PATH, free disk
+     space. Cards under 32 GB (RTX 5070, 5080, 4070, ...) get "smaller card mode": part of the chat memory sits in
+     system RAM, and the plugin sizes it to the card each time a model starts (docs\OTHER-GPUS.md).
   2. Downloads the models (Hugging Face) and Cary Palmer's Kintsugi-27B Windows bundle (GitHub release).
   3. Mirai engine: from -MiraiEngineZip, else built from source if Visual Studio 2022 C++ + CUDA 13 are installed,
      else skipped (Kintsugi still works; see docs\MIRAI-ENGINE.md).
@@ -26,7 +27,8 @@ param(
     [int]$PortBase = 18093,
     [switch]$NoTheme,
     [switch]$NoSmokeTest,
-    [switch]$Yes
+    [switch]$Yes,
+    [int]$TestVramMiB = 0      # testing only: install as if the card had this much video memory
 )
 $ErrorActionPreference = 'Stop'
 $Repo = Split-Path $PSScriptRoot -Parent
@@ -71,7 +73,19 @@ $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
 if (-not $smi) { Fail 'No NVIDIA GPU found (nvidia-smi missing). This installer needs an NVIDIA card.' }
 $gpu = (& nvidia-smi --query-gpu=name,memory.total,driver_version,compute_cap --format=csv,noheader,nounits | Select-Object -First 1).Split(',') | ForEach-Object { $_.Trim() }
 Say "GPU  $($gpu[0])  $($gpu[1]) MiB  driver $($gpu[2])  compute $($gpu[3])"
-if ([int]$gpu[1] -lt 31000) { Fail "One-click is tested on 32 GB cards (RTX 5090) only; this card has $($gpu[1]) MiB. See docs\OTHER-GPUS.md for the manual setup." }
+$VramMiB = if ($TestVramMiB) { $TestVramMiB } else { [int]$gpu[1] }
+if ($VramMiB -lt 11500) { Fail "These models need an NVIDIA card with at least 12 GB of video memory; this card has $VramMiB MiB." }
+$RamGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+# Smaller cards (12-24 GB, e.g. RTX 5070 / 5080 / 4070 / 4080): the weights stay on the card, and the part of the
+# chat memory (K/V cache) that doesn't fit spills into system RAM. The plugin sizes that split each time a model
+# starts, from the card's free memory (Cary Palmer's formulas). The window is picked from the PC's RAM.
+$SmallCard = $VramMiB -lt 31000
+$Ctx = 262144
+if ($SmallCard) {
+    $Ctx = if ($RamGB -ge 30) { 262144 } elseif ($RamGB -ge 22) { 131072 } else { 65536 }
+    Say "Smaller card mode: $VramMiB MiB video memory, $RamGB GB RAM -> $([int]($Ctx/1024))K-token chat window" Cyan
+    if ($RamGB -lt 15) { Say 'note  16 GB of RAM or more is recommended; with less, close other programs while chatting.' Yellow }
+}
 if ([double]($gpu[2].Split('.')[0]) -lt 580) { Fail "NVIDIA driver 580 or newer is required (Kintsugi's engine); you have $($gpu[2])." }
 $hv = (& hermes --version 2>$null | Select-Object -First 1)
 if (-not $hv) { Fail 'Hermes was not found on PATH. Install the Hermes desktop app first (it adds the hermes command).' }
@@ -173,6 +187,12 @@ $ports = @{ 'mirai-launch.json' = $PortBase; 'kintsugi-launch.json' = $PortBase 
 foreach ($n in $ports.Keys) {
     $j = Get-Content (Join-Path $Repo "config\$n") -Raw | ConvertFrom-Json
     $j.port = $ports[$n]
+    if ($SmallCard) {
+        $eng = $n.Split('-')[0]
+        # mirai: q8_0 cache, vision encoder on the CPU (Cary's 12 GB defaults); kintsugi: q4_0, vision on the GPU from 16 GB
+        $plan = [ordered]@{ engine = $eng; ctx = $Ctx; kv = $(if ($eng -eq 'mirai') { 'q8_0' } else { 'q4_0' }); vision = $(if ($eng -eq 'mirai') { 'cpu' } else { 'auto' }) }
+        $j | Add-Member -NotePropertyName vram_plan -NotePropertyValue $plan -Force
+    }
     # No BOM: Windows PowerShell 5.1's "-Encoding UTF8" adds one and Python's json.load rejects it.
     [IO.File]::WriteAllText((Join-Path $InstallDir $n), ($j | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
 }
@@ -187,8 +207,9 @@ if (-not (Test-Path $ProfileHome)) { Fail "could not create Hermes profile $Herm
 $Backup = Join-Path $ProfileHome ("backups\before-local-27b-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force $Backup | Out-Null
 if (Test-Path (Join-Path $ProfileHome 'config.yaml')) { Copy-Item (Join-Path $ProfileHome 'config.yaml') $Backup }; if (Test-Path (Join-Path $ProfileHome '.env')) { Copy-Item (Join-Path $ProfileHome '.env') $Backup }
-$primary = if ($WantMirai) { @('mirai-local', 'mirai-uncensored-vision') } else { @('kintsugi-local', 'kintsugi-uncensored-vision') }
-foreach ($kv in @(@('model.provider', $primary[0]), @('model.default', $primary[1]), @('model.context_length', '262144'),
+# 12 GB cards: Kintsugi first (its q4_0 cache keeps ~3x more of the chat on the card than Mirai's, so long chats stay fast)
+$primary = if ($WantMirai -and -not ($WantKintsugi -and $VramMiB -lt 14000)) { @('mirai-local', 'mirai-uncensored-vision') } else { @('kintsugi-local', 'kintsugi-uncensored-vision') }
+foreach ($kv in @(@('model.provider', $primary[0]), @('model.default', $primary[1]), @('model.context_length', "$Ctx"),
                   @('auxiliary.compression.timeout', '900'), @('auxiliary.vision.timeout', '300'), @('auxiliary.approval.timeout', '180'))) {
     Invoke-HermesLogged -p $HermesProfile config set $kv[0] $kv[1]
 }
