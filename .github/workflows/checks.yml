@@ -1,0 +1,40 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: PowerShell scripts parse (Windows PowerShell 5.1 and PowerShell 7)
+        shell: pwsh
+        run: |
+          $files = 'install/install.ps1', 'setup.ps1'
+          $bad = 0
+          foreach ($f in $files) {
+            $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$e)
+            "pwsh 7  $f : $($e.Count) errors"; $bad += $e.Count
+            $n = powershell -NoProfile -Command "`$e=`$null; [void][System.Management.Automation.Language.Parser]::ParseFile('$(Resolve-Path $f)',[ref]`$null,[ref]`$e); `$e.Count"
+            "ps 5.1  $f : $n errors"; $bad += [int]$n
+          }
+          if ($bad) { exit 1 }
+
+      - name: Python compiles
+        run: python -m py_compile plugin/local-27b/__init__.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py
+
+      - name: Launch settings are valid JSON
+        run: python -c "import json,glob; [json.load(open(f, encoding='utf-8')) for f in glob.glob('config/*.json')]; print('ok')"
+
+      - name: VRAM plan matches the measured 5070 / 5080 results
+        run: python tests/test_plan_vram.py

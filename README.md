@@ -10,6 +10,7 @@
   <a href="RESULTS.md"><img src="https://img.shields.io/badge/results-raw%20files%20included-0B2545?style=for-the-badge" alt="Raw results included"></a>
   <a href="docs/MIRAI-ENGINE.md"><img src="https://img.shields.io/badge/RTX%2030%20%C2%B7%2040%20%C2%B7%2050-prebuilt%20engines-1D5FC4?style=for-the-badge" alt="Prebuilt engines for RTX 30, 40 and 50"></a>
   <a href="docs/OTHER-GPUS.md"><img src="https://img.shields.io/badge/cards-12%20GB%2B-1D5FC4?style=for-the-badge" alt="Runs on 12 GB+ cards"></a>
+  <a href="https://github.com/HoboStank/hermes-local-27b/actions/workflows/checks.yml"><img src="https://img.shields.io/github/actions/workflow/status/HoboStank/hermes-local-27b/checks.yml?branch=main&style=for-the-badge&label=checks" alt="Checks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0B2545?style=for-the-badge" alt="MIT license"></a>
 </p>
 
