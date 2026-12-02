@@ -57,7 +57,18 @@ main multi-profile gateway, Glacier theme applied, then one test chat per model 
 pinned in the installer, `llama-server --version` printed `commit 07ba0c5` and `--list-devices` found the RTX 5090. It is
 the same build used for every Mirai number on this page.
 
+## Smaller cards — `tests/small_card_test.py` (3 Dec 2026)
+
+The plugin's VRAM plan for a 12 GB RTX 5070 and a 16 GB RTX 5080 (desktop using 1.2 GB), run on the RTX 5090 with each
+server's own card memory read from Windows' GPU counters. All four fit under the card's limit, read back two codes from
+a 43K-token prompt (one in the part of the chat memory kept in system RAM on 12 GB) and read a test image. Table and
+method: [docs/OTHER-GPUS.md](docs/OTHER-GPUS.md#tested); raw: `tests/results/small-card-*-simulated.json`.
+
+The Kintsugi sizing was also checked against Cary's own `start-server.ps1 -DryRun`: same `--kv-vram-cells` at two
+memory levels (184,576 and 262,144). The one-line `setup.ps1` was run from PowerShell 7 and Windows PowerShell 5.1 up to
+the installer's confirmation prompt.
+
 ## Not tested
 
-Cards other than the RTX 5090; Linux/macOS; long multi-hour agent sessions; refusal rates with very different
+Speed on a real 12/16 GB card; cards older than RTX 50 in smaller card mode; Linux/macOS; long multi-hour agent sessions; refusal rates with very different
 system prompts (alesha-pro notes these may leave more refusals).

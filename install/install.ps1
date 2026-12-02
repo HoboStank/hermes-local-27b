@@ -86,7 +86,7 @@ $SmallCard = $VramMiB -lt 31000
 $Ctx = 262144
 if ($SmallCard) {
     $Ctx = if ($RamGB -ge 30) { 262144 } elseif ($RamGB -ge 22) { 131072 } else { 65536 }
-    Say "Smaller card mode: $VramMiB MiB video memory, $RamGB GB RAM -> $([int]($Ctx/1024))K-token chat window" Cyan
+    Say "Smaller card mode: $VramMiB MiB video memory, $RamGB GB RAM -> $([math]::Round($Ctx/1000))K-token chat window" Cyan
     if ($RamGB -lt 15) { Say 'note  16 GB of RAM or more is recommended; with less, close other programs while chatting.' Yellow }
 }
 if ([double]($gpu[2].Split('.')[0]) -lt 580) { Fail "NVIDIA driver 580 or newer is required (Kintsugi's engine); you have $($gpu[2])." }
