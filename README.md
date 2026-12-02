@@ -133,7 +133,7 @@ Both models fit both smaller cards, read back a code hidden in a 43K-token promp
 | [`install/`](install/) | The one-click installer. |
 | [`engine/`](engine/) | Build script for the Mirai engine. |
 | [`theme/`](theme/) | The Glacier desktop theme. |
-| [`tests/`](tests/) | Refusal, quality and speed scripts, plus every raw result. |
+| [`tests/`](tests/) | Refusal, quality, speed and small-card scripts, every raw result, and `run_checks.ps1` (the repo checks). |
 | [`docs/`](docs/) | How it works, the Mirai engine, other cards. |
 | [`assets/`](assets/) | This page's graphics and the script that draws them from the results. |
 
