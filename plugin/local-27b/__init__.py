@@ -18,6 +18,9 @@ How it works
   * Smaller cards (12-24 GB): a launch file with a "vram_plan" block is sized to the card each time the server
     starts, with the formulas of Cary Palmer's own launchers (mirai-s-ada start-server.ps1, Kintsugi-27B v1.2.5
     start-server.ps1): the first part of the context stays in VRAM, the rest in system RAM (tiered K/V cache).
+  * AMD Radeon cards (EXPERIMENTAL, not yet tested on a real AMD card): Kintsugi only, with Cary's AMD bundle
+    (amd-v1.0). A "vram_plan" with engine "kintsugi-amd" is sized with the rules of that bundle's start-server.ps1:
+    the whole window in VRAM, the card chosen as his launcher chooses it, the family's speed switches.
   * Idle handling is the engine's own: after `sleep_idle_seconds` without requests a server unloads its model and frees
     GPU memory; the next request reloads it automatically.
 
@@ -29,7 +32,9 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
+import re
 import secrets
 import signal
 import subprocess
@@ -189,6 +194,8 @@ def _set_arg(args: list[str], flag: str, value: str | None = None) -> None:
 def plan_vram(s: dict[str, Any], gpu: dict[str, Any]) -> dict[str, Any]:
     """How many K/V cells of the window fit in VRAM on this card, and the settings that go with it."""
     vp = s["vram_plan"]
+    if vp["engine"] == "kintsugi-amd":
+        return plan_vram_amd(s, gpu)
     args = s["args"]
     ctx = int(vp.get("ctx", 262144))
     kv = vp.get("kv", "q8_0")
@@ -230,6 +237,8 @@ def _apply_vram_plan(s: dict[str, Any], gpu: dict[str, Any] | None = None) -> di
     if not isinstance(s.get("vram_plan"), dict):
         return s
     s = {**s, "args": list(s["args"]), "env": dict(s.get("env") or {})}
+    if s["vram_plan"]["engine"] == "kintsugi-amd":
+        return _apply_vram_plan_amd(s, gpu or _amd_gpu_info(s))
     p = plan_vram(s, gpu or _gpu_info())
     if not p["ok"]:
         raise RuntimeError(
@@ -253,6 +262,276 @@ def _apply_vram_plan(s: dict[str, Any], gpu: dict[str, Any] | None = None) -> di
     if ram is not None and p["host_mib"] > ram + 2048:
         note += f"; WARNING only {ram} MiB of RAM free, close other programs"
     s["_plan_note"] = note
+    logger.info(note)
+    return s
+
+
+# ── AMD Radeon (EXPERIMENTAL: not yet tested on a real AMD card) ────────────
+# Ported from Cary Palmer's Kintsugi-27B amd-v1.0 start-server.ps1 (the same file in the RDNA3 and RDNA4 zips). On AMD
+# the whole chat window stays in VRAM: there is no tiered K/V cache, no two-stage head and no dedicated-memory ceiling,
+# so none of the CUDA constants above apply. tests/test_plan_vram_amd.py checks this port against that launcher's
+# own -DryRun (tests/results/amd-dryrun-v1.0.json). Mirai's engine is CUDA-only: AMD PCs get Kintsugi only.
+_AMD_FIXED = 11558                                  # 10,058 MiB file + 1,500 MiB compute, drafting and ROCm buffers
+_AMD_PER_TOKEN = {"q8_0": 36992, "q4_0": 19584}      # K/V bytes per token of the window (17 layers x 2 x 4 x 256)
+_AMD_DRAFT_KV = 2176                                  # MTP draft cache per token (one layer, q8_0)
+_AMD_MIN_WINDOW = 16384
+_AMD_BAKED = {  # the family's speed switches when there is no autotune.txt (Cary's KINTSUGI_BAKED=1 default)
+    "rdna3": {"GGML_ESCHA_PREFILL": "i8", "GGML_ESCHA_HIP_I8": "1", "GGML_ESCHA_HIP_READ": "fused", "GGML_HIP_GDN_MMA": "1"},
+    "rdna4": {"GGML_ESCHA_PREFILL": "i8", "GGML_ESCHA_HIP_I8": "1", "GGML_ESCHA_HIP_READ": "fused", "GGML_ESCHA_HIP_FUSE": "1"},
+}
+_AMD_TUNE_KEYS = ("GGML_ESCHA_HIP_GEMV", "GGML_ESCHA_HIP_GEMM", "GGML_ESCHA_HIP_FUSE", "GGML_ESCHA_PREFILL",
+                  "GGML_ESCHA_HIP_I8", "GGML_HIP_FA_MMA256", "GGML_HIP_GDN_MMA", "GGML_HIP_BLAS_WS",
+                  "ROCBLAS_USE_HIPBLASLT", "KINTSUGI_UB", "GGML_CUDA_DISABLE_GRAPHS", "KINTSUGI_DRAFT",
+                  "GGML_ESCHA_HIP_DEC", "GGML_ESCHA_HIP_U", "GGML_ESCHA_HIP_T", "GGML_ESCHA_HIP_WARPS",
+                  "GGML_ESCHA_HIP_FUSE_GEMV", "GGML_ESCHA_HIP_READ")
+_AMD_USER_VIS = ("HIP_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES", "GPU_DEVICE_ORDINAL")
+_AMD_SPEC_FLAGS = ("--spec-type", "--spec-draft-n-max", "--spec-draft-n-max-tail", "-ctkd", "-ctvd",
+                   "--spec-lookup-n-max", "--spec-draft-window")     # each takes one value
+_IGPU_ARCH = re.compile(r"^gfx(90c|902|909|1013|1033|1035|1036|1037|1103|115[0-9a-f])$", re.I)
+_IGPU_NAME = re.compile(r"Radeon(\(TM\))?( \d+M)? Graphics\s*$", re.I)
+
+
+def amd_family(arch: str) -> str:
+    a = arch.lower()
+    return "rdna4" if a in ("gfx1200", "gfx1201") else "rdna3" if a in ("gfx1100", "gfx1101") else "none"
+
+
+def amd_build_info(bundle: Path) -> dict[str, str]:
+    """BUILD.txt of an AMD bundle: "targets gfx1100;gfx1101", "family rdna3", "bundle_rdna4 <zip name>", ..."""
+    out: dict[str, str] = {}
+    try:
+        for line in (bundle / "BUILD.txt").read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.match(r"^(\S+) (.*)$", line)
+            if m:
+                out[m.group(1)] = m.group(2)
+    except OSError:
+        pass
+    return out
+
+
+def amd_pick_card(devs: str, build: dict[str, str], device: str = "", user_vis: str = "") -> dict[str, Any]:
+    """The card Cary's launcher would choose from the engine's device list (llama-server --list-devices + kintsugi-gpus):
+    a discrete card this bundle has code for, the most VRAM in total, then the most free. Raises RuntimeError with his
+    messages when there is none."""
+    targets = [t.lower() for t in (build.get("targets") or "").split(";") if t]
+    family = build.get("family", "")
+    if re.search(r"failed to initialize ROCm|no ROCm-capable device", devs, re.I):
+        raise RuntimeError("Kintsugi: the engine found no usable AMD GPU. Update AMD Software: Adrenalin Edition to the "
+                           "newest version; the card must be a Radeon RX 7000 / 9000 or Radeon PRO W7000 / AI PRO card.")
+    arch: dict[int, str] = {}
+    integ: set[int] = set()
+    for line in devs.splitlines():
+        m = re.search(r"^\s*Device (\d+): .*?, (gfx[0-9a-f]+)", line, re.I)
+        if m:
+            arch[int(m.group(1))] = m.group(2)
+            if re.search(r"Integrated: 1\b", line, re.I):
+                integ.add(int(m.group(1)))
+    cards = []
+    for line in devs.splitlines():
+        m = re.search(r"^\s*ROCm(\d+): (.*) \((\d+) MiB, (\d+) MiB free\)", line, re.I)
+        if m:
+            i, a = int(m.group(1)), arch.get(int(m.group(1)), "unknown")
+            cards.append({"dev": f"ROCm{i}", "name": m.group(2), "total": int(m.group(3)), "engine_free": int(m.group(4)),
+                          "arch": a, "integrated": i in integ or bool(_IGPU_ARCH.match(a)) or bool(_IGPU_NAME.search(m.group(2)))})
+    if device:
+        best = next((c for c in cards if c["dev"].lower() == device.lower()), None)
+        if not best:
+            raise RuntimeError(f"Kintsugi: vram_plan device {device}: no such device. The engine sees: "
+                               + ", ".join(f"{c['dev']} {c['name']} ({c['arch']})" for c in cards))
+        if best["arch"].lower() not in targets:
+            raise RuntimeError(f"Kintsugi: {device} is a {best['arch']} card: this bundle ({family}) has code for "
+                               f"{';'.join(targets)} only.")
+    else:
+        ok = [c for c in cards if c["arch"].lower() in targets and not c["integrated"]]
+        best = sorted(ok, key=lambda c: (-c["total"], -c["engine_free"]))[0] if ok else None
+    if not best:
+        if cards and not arch:
+            raise RuntimeError("Kintsugi: the engine lists GPUs but no GPU architecture could be read "
+                               "(bin\\kintsugi-gpus.exe is missing or failed). Run the installer again.")
+        if cards:
+            fams = {amd_family(c["arch"]) for c in cards}
+            need = [f for f in ("rdna3", "rdna4") if f in fams and f != family]
+            raise RuntimeError(f"Kintsugi: no card this bundle can run (it has code for {family}). Found: "
+                               + ", ".join(f"{c['name']} ({c['arch']})" for c in cards)
+                               + (f". Your card needs the {need[0].upper()} bundle: run the installer again." if need else
+                                  ". Cards outside RDNA3 / RDNA4 (RX 6000, RX 7600, integrated Radeon) are not supported."))
+        raise RuntimeError("Kintsugi: the engine lists no AMD card.")
+    hip_visible, engine_dev = None, best["dev"]
+    if not user_vis and (len(cards) >= 2 or device):     # the engine then sees only the chosen card, as ROCm0
+        hip_visible, engine_dev = best["dev"][4:], "ROCm0"
+    return {**best, "engine_dev": engine_dev, "hip_visible": hip_visible, "cards": len(cards),
+            "family": family, "targets": targets}
+
+
+def _amd_windows_view() -> dict[str, Any]:
+    """Windows' side of Cary's free-VRAM rule: the largest dedicated use of any GPU adapter (GPU counters, MiB), and the
+    AMD display adapters with their current resolution (a resolution = a display is attached)."""
+    ps = ("$o=@{used=0;vc=$null};"
+          "try{$s=(Get-Counter '\\GPU Adapter Memory(*)\\Dedicated Usage' -ErrorAction Stop).CounterSamples;"
+          "$o.used=[int](($s|Measure-Object CookedValue -Maximum).Maximum/1MB)}catch{};"
+          "try{$o.vc=@(Get-CimInstance Win32_VideoController -ErrorAction Stop|Where-Object{$_.PNPDeviceID -match 'VEN_1002'}|"
+          "ForEach-Object{@{name=$_.Name;res=[int]$_.CurrentHorizontalResolution}})}catch{};"
+          "$o|ConvertTo-Json -Compress -Depth 3")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True,
+                             text=True, timeout=60, creationflags=_NO_WINDOW).stdout
+        j = json.loads(out.strip() or "{}")
+        vc = j.get("vc")
+        return {"used": int(j.get("used") or 0), "vc": None if vc is None else (vc if isinstance(vc, list) else [vc])}
+    except Exception:
+        return {"used": 0, "vc": None}
+
+
+def amd_gpu_view(card: dict[str, Any], used: int, vc: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """The card as plan_vram_amd sees it: free = the smaller of the engine's figure and (total - Windows' use)."""
+    mine = [v for v in (vc or []) if str(v.get("name", "")).lower() == card["name"].lower()]
+    headless = vc is not None and bool(mine) and not any(int(v.get("res") or 0) > 0 for v in mine)
+    return {**card, "vendor": "amd", "used_windows": used, "free": min(card["engine_free"], card["total"] - used),
+            "display": not headless}
+
+
+def _amd_gpu_info(s: dict[str, Any]) -> dict[str, Any]:
+    exe = Path(s["binary"])
+    if not exe.exists():
+        raise FileNotFoundError(f"engine not found: {exe}")
+    bin_dir = exe.parent
+    env = dict(os.environ)
+    env.update({k: str(v) for k, v in (s.get("env") or {}).items() if k.endswith("_TENSILE_LIBPATH")})
+    env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+    devs = []
+    for cmd in ([str(exe), "--list-devices"], [str(bin_dir / "kintsugi-gpus.exe")]):
+        try:
+            devs.append(subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                                       timeout=60, env=env, cwd=str(bin_dir), creationflags=_NO_WINDOW).stdout)
+        except Exception as e:
+            devs.append(str(e))
+    user_vis = " ".join(f"{v}={os.environ[v]}" for v in _AMD_USER_VIS if os.environ.get(v))
+    card = amd_pick_card("\n".join(devs), amd_build_info(bin_dir.parent),
+                         str(s["vram_plan"].get("device") or ""), user_vis)
+    win = _amd_windows_view()
+    return amd_gpu_view(card, win["used"], win["vc"])
+
+
+def plan_vram_amd(s: dict[str, Any], gpu: dict[str, Any]) -> dict[str, Any]:
+    """Cary's AMD "window and K/V type" rule: everything in VRAM, the largest window that fits (at most 262,144)."""
+    vp, args = s["vram_plan"], s["args"]
+    mmproj = _arg_value(args, "--mmproj")
+    mm_bytes = Path(mmproj).stat().st_size if mmproj and Path(mmproj).exists() else None
+    want = str(vp.get("vision", "auto")).lower()
+    vision = ("gpu" if mm_bytes is not None else "off") if want == "auto" else want
+    if vision in ("gpu", "cpu") and mm_bytes is None:
+        vision = "off"
+    display_mib = int(vp["display_mib"]) if vp.get("display_mib") is not None else (512 if gpu["display"] else 0)
+    margin = int(vp["margin_mib"] if vp.get("margin_mib") is not None else 512) + display_mib
+    ub = int(_arg_value(args, "-ub") or 1024)
+
+    def fixed_for(v: str) -> int:
+        return _AMD_FIXED + (852 + 512 + int((mm_bytes - 629247008) / _MiB) if v == "gpu" else 0)
+
+    def fit(fixed: int, per_tok: int) -> int:
+        budget = (gpu["free"] - fixed - margin) * _MiB
+        t = math.floor(budget / (per_tok + _AMD_DRAFT_KV + 2 * ub) / 4096) * 4096
+        return int(min(max(t, 0), 262144))
+
+    note = ""
+    if want == "auto" and vision == "gpu" and fit(fixed_for("gpu"), _AMD_PER_TOKEN["q4_0"]) < _AMD_MIN_WINDOW \
+            <= fit(fixed_for("cpu"), _AMD_PER_TOKEN["q4_0"]):
+        vision, note = "cpu", "vision encoder moved to the CPU (no room for it on the card)"
+    fixed = fixed_for(vision)
+    kv = vp.get("kv") or ("q4_0" if fit(fixed, _AMD_PER_TOKEN["q8_0"]) < 131072 else "q8_0")
+    if kv not in _AMD_PER_TOKEN:
+        raise RuntimeError(f"{s.get('name')}: vram_plan kv must be q8_0 or q4_0 on AMD, not {kv}")
+    fit_ctx = fit(fixed, _AMD_PER_TOKEN[kv])
+    ctx = min(fit_ctx, int(vp["ctx"])) if vp.get("ctx") else fit_ctx
+    return {"engine": "kintsugi-amd", "ctx": ctx, "fit_ctx": fit_ctx, "kv": kv, "cells": ctx, "vision": vision,
+            "fixed": fixed, "margin": margin, "ceiling": None, "ok": fit_ctx >= _AMD_MIN_WINDOW, "host_mib": 0,
+            "mask_mib": ctx * 2 * ub // _MiB, "ub": ub, "note": note, "gpu": gpu}
+
+
+def _amd_tune(s: dict[str, Any], bundle: Path, family: str) -> tuple[dict[str, str], str]:
+    """Speed switches as Cary's launcher picks them: autotune.txt (written by the bundle's self-test) when it is there,
+    else the family's baked set; a variable set in the environment or the launch file wins."""
+    vp, env = s["vram_plan"], s.get("env") or {}
+    mine = lambda k: bool(os.environ.get(k)) or k in env
+    tune_file = bundle / "autotune.txt"
+    if vp.get("autotune", True) and tune_file.exists():
+        got = {}
+        for line in tune_file.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.match(r"^\s*([A-Z0-9_]+)=(\S*)\s*$", line)
+            if m and m.group(1) in _AMD_TUNE_KEYS and not mine(m.group(1)):
+                got[m.group(1)] = m.group(2)
+        return got, "autotune.txt: " + (" ".join(f"{k}={v}" for k, v in got.items()) or "nothing new")
+    if vp.get("baked", True):
+        got = {k: v for k, v in _AMD_BAKED.get(family, {}).items() if not mine(k)}
+        if got:
+            return got, f"baked {family} set: " + " ".join(f"{k}={v}" for k, v in got.items())
+    return {}, "off (defaults)"
+
+
+def _amd_draft(args: list[str], setting: str) -> int:
+    """KINTSUGI_DRAFT on the MTP + lookup arguments: auto / mtp = as listed (3), a number = that draft size, 0 / off =
+    no drafting. (The DFlash2 drafter is not installed, so auto means MTP, as in Cary's launcher without that file.)"""
+    setting = (setting or "auto").lower()
+    n = int(_arg_value(args, "--spec-draft-n-max") or 0) if "--spec-type" in args else 0
+    if setting.isdigit():
+        n = int(setting)
+    elif setting == "off":
+        n = 0
+    if n > 0:
+        _set_arg(args, "--spec-draft-n-max", str(n))
+        _set_arg(args, "--spec-draft-n-max-tail", str(max(4, n)))
+    else:
+        for flag in _AMD_SPEC_FLAGS:
+            if flag in args:
+                i = args.index(flag); del args[i:i + 2]
+    return n
+
+
+def _apply_vram_plan_amd(s: dict[str, Any], gpu: dict[str, Any]) -> dict[str, Any]:
+    a, env = s["args"], s["env"]
+    bundle = Path(s["binary"]).parent.parent
+    tune, tune_txt = _amd_tune(s, bundle, gpu.get("family", ""))
+    # KINTSUGI_UB and KINTSUGI_DRAFT are launcher settings, not engine variables: they change the arguments
+    ub = tune.pop("KINTSUGI_UB", None) or os.environ.get("KINTSUGI_UB")
+    if ub:
+        _set_arg(a, "-ub", str(int(ub)))
+    draft = _amd_draft(a, tune.pop("KINTSUGI_DRAFT", None) or os.environ.get("KINTSUGI_DRAFT") or "auto")
+    p = plan_vram_amd(s, gpu)
+    if not p["ok"]:
+        raise RuntimeError(
+            f"{s.get('name')}: only {p['fit_ctx']} tokens of chat memory fit in the {gpu['free']} MiB free on "
+            f"{gpu['name']} (on AMD the whole chat stays on the card; 16,384 tokens at least). Close games, browsers "
+            f"with hardware acceleration or other AI apps (LM Studio, Ollama) and send the message again.")
+    _set_arg(a, "--device", gpu["engine_dev"])
+    _set_arg(a, "-c", str(p["ctx"]))
+    _set_arg(a, "-ctk", p["kv"]); _set_arg(a, "-ctv", p["kv"])
+    if p["vision"] == "off":
+        for flag in ("--mmproj", "--image-max-tokens"):
+            if flag in a:
+                i = a.index(flag); del a[i:i + 2]
+    elif p["vision"] == "cpu":
+        _set_arg(a, "--no-mmproj-offload")
+    env.update(tune)
+    if gpu.get("hip_visible") is not None:
+        env["HIP_VISIBLE_DEVICES"] = gpu["hip_visible"]
+    if draft > 0:
+        env["LLAMA_RS_REPLAY"] = "1"; env["GGML_CUDA_SHARED_POOL"] = "1"
+        if not os.environ.get("LLAMA_MTP_DRAFT_UBATCH"):
+            env.setdefault("LLAMA_MTP_DRAFT_UBATCH", "256")
+    for k, v in (("GGML_CUDA_POOL_RESERVE_MIB", "96"), ("GGML_ESCHA_PREFILL", "recon")):
+        if not os.environ.get(k):
+            env.setdefault(k, v)
+    note = (f"vram plan: kintsugi-amd (EXPERIMENTAL) on {gpu['dev']} {gpu['name']} ({gpu['arch']}, {gpu['family']}), "
+            f"{gpu['total']} MiB, {gpu['free']} free (engine {gpu['engine_free']}, Windows use {gpu['used_windows']}): "
+            f"window {p['ctx']} {p['kv']}, all in VRAM (fits {p['fit_ctx']}), vision on {p['vision'].upper()}, "
+            f"fixed {p['fixed']} MiB, margin {p['margin']} MiB, draft {draft}; tune {tune_txt}"
+            + (f"; HIP_VISIBLE_DEVICES={gpu['hip_visible']}" if gpu.get("hip_visible") is not None else "")
+            + (f"; {p['note']}" if p["note"] else ""))
+    if s["vram_plan"].get("ctx") and p["fit_ctx"] < int(s["vram_plan"]["ctx"]):
+        note += (f"; WARNING the window is smaller than Hermes expects ({s['vram_plan']['ctx']}): close other programs "
+                 f"that use the card")
+    s["_plan_note"] = note
+    s["_plan"] = p
     logger.info(note)
     return s
 
@@ -416,6 +695,8 @@ def ensure_running(provider: str) -> None:
         return
     launch = MODELS[provider][0]
     s = _settings(provider)
+    if s.get("unsupported"):            # e.g. Mirai on an AMD card: the installer writes why
+        raise RuntimeError(f"{MODELS[provider][1]}: {s['unsupported']}")
     host, port = s.get("host", "127.0.0.1"), int(s["port"])
     timeout_s = float(s.get("startup_timeout_s", 300))
     if _health(host, port) == 200 and _running_variant(s) == s["_variant"]:
@@ -486,6 +767,8 @@ class LocalModelProfile(ProviderProfile):
 
 for _name, (_launch, _display, _desc, _unc) in (MODELS.items() if register_provider else ()):
     _s = _peek(_name)
+    if _s.get("unsupported"):           # not offered in the picker on this PC (Mirai on AMD cards)
+        continue
     _model = _s["model_alias"]
     register_provider(LocalModelProfile(
         name=_name,

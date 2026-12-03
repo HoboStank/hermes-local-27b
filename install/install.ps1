@@ -17,6 +17,11 @@ What it does (nothing is deleted; every download is SHA-256 verified):
   4. Creates/updates the Hermes profile, installs the provider plugin, makes sure the profile is reachable
      (multi-profile gateway, or the standalone shim when the main gateway can't serve it).
   5. Optional Glacier desktop theme.  6. One test chat per picker entry (plain and uncensored).
+
+AMD Radeon (EXPERIMENTAL, not yet tested on a real AMD card): on a PC without nvidia-smi and with an AMD Radeon RX 7000
+/ RX 9000 card (16 GB or more), it installs Kintsugi only (Mirai's engine is CUDA-only), with Cary Palmer's Kintsugi-27B
+amd-v1.0 bundle for the card's family (RDNA3 or RDNA4; -AmdFamily to choose it yourself). Cary's own launcher checks
+the card in a dry run (it starts nothing) and gives the chat window: on AMD the whole chat stays on the card.
 #>
 param(
     [string]$InstallDir = (Join-Path $env:USERPROFILE 'hermes-local-27b'),
@@ -29,6 +34,7 @@ param(
     [switch]$NoTheme,
     [switch]$NoSmokeTest,
     [switch]$Yes,
+    [ValidateSet('', 'rdna3', 'rdna4')][string]$AmdFamily = '',   # AMD only: which of Cary's AMD bundles (default: from the card's name)
     [int]$TestVramMiB = 0      # testing only: install as if the card had this much video memory
 )
 $ErrorActionPreference = 'Stop'
@@ -62,19 +68,65 @@ $Files = @(
 $KintsugiZipUrl = 'https://github.com/professorpalmer/Kintsugi-27B/releases/download/v1.2.5/Kintsugi-27B-v1.2.5-win-x64.zip'
 $KintsugiSumsUrl = 'https://github.com/professorpalmer/Kintsugi-27B/releases/download/v1.2.5/SHA256SUMS.txt'
 $WantMirai = $Models -in 'both', 'mirai'; $WantKintsugi = $Models -in 'both', 'kintsugi'
+# AMD Radeon (EXPERIMENTAL): no nvidia-smi, and Windows lists an AMD display adapter (PCI vendor 1002) that is not the
+# graphics built into a Ryzen processor (many NVIDIA PCs have one: they stay on the NVIDIA path). Kintsugi only:
+# Mirai's engine is CUDA-only. Cary Palmer's AMD bundles (amd-v1.0), pinned by SHA-256 and checked against his sums file.
+$AmdSumsUrl = 'https://github.com/professorpalmer/Kintsugi-27B/releases/download/amd-v1.0/SHA256SUMS-amd-v1.0.txt'
+$AmdZips = @{
+  rdna3 = @{ name = 'Kintsugi-27B-amd-v1.0-rdna3-win-x64.zip'; sha = 'cd32555a8060f09a214786d1c6ef7f0e5c7f9ce7720fc196b6c0987dd64abd18'; gb = 0.28 }
+  rdna4 = @{ name = 'Kintsugi-27B-amd-v1.0-rdna4-win-x64.zip'; sha = 'eb78f005cc91feb674121a407a26b70f22605d61445a24a35582d705af435f62'; gb = 0.66 }
+}
+$IsAmd = (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) -and
+         @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.PNPDeviceID -match 'VEN_1002' -and $_.Name -notmatch 'Radeon(\(TM\))?( \d+M)? Graphics\s*$' }).Count -gt 0
+if ($IsAmd) {
+    if ($Models -eq 'mirai') { Fail 'Mirai needs an NVIDIA card (its engine is CUDA-only). On this AMD card, install Kintsugi: -Models kintsugi.' }
+    $Models = 'kintsugi'; $WantMirai = $false; $WantKintsugi = $true
+}
 $Needed = $Files | Where-Object { $_.m -eq 'both' -or ($_.m -eq 'mirai' -and $WantMirai) -or ($_.m -eq 'kintsugi' -and $WantKintsugi) }
 
 Say "hermes-local-27b installer" Cyan
 Say "  install folder : $InstallDir"
 Say "  Hermes profile : $HermesProfile  ($ProfileHome)"
 Say "  models         : $Models   downloads up to ~$([math]::Round((($Needed | ForEach-Object { $_.gb }) | Measure-Object -Sum).Sum + 0.7,1)) GB"
+if ($IsAmd) { Say '  GPU            : AMD Radeon. AMD support is EXPERIMENTAL (not yet tested on a real AMD card): Kintsugi only.' Yellow }
 # "$(...)": with no console input Read-Host returns $null, and "$null -notmatch" is False, which would mean "yes".
 if (-not $Yes) { if ("$(Read-Host 'Continue? (y/n)')" -notmatch '^[yY]') { Say 'Nothing installed.'; exit 0 } }
 
 # ── 1. checks ───────────────────────────────────────────────────────────────────────────────────────────────────
 if (-not [Environment]::Is64BitOperatingSystem) { Fail 'Windows x64 is required.' }
 $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
-if (-not $smi) { Fail 'No NVIDIA GPU found (nvidia-smi missing). This installer needs an NVIDIA card.' }
+if (-not $smi -and -not $IsAmd) { Fail 'No NVIDIA GPU found (nvidia-smi missing). This installer needs an NVIDIA card (or, experimental, an AMD Radeon RX 7000 / RX 9000 card with 16 GB).' }
+if ($IsAmd) {
+    # Display adapters from AMD: the name, the driver, and the card's own memory (the driver's registry value: Win32's
+    # AdapterRAM stops at 4 GB). Without the AMD driver Windows shows "Microsoft Basic Display Adapter". Integrated
+    # Radeon graphics are left out, as in Cary's launcher.
+    $memByName = @{}
+    Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | ForEach-Object {
+        $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+        $q = if ($p) { $p.'HardwareInformation.qwMemorySize' } else { $null }
+        if ($q -and "$($p.MatchingDeviceId)" -match '(?i)ven_1002') {
+            $memByName["$($p.DriverDesc)"] = if ($q -is [byte[]]) { [BitConverter]::ToInt64($q, 0) } else { [int64]$q }
+        }
+    }
+    $amdCards = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.PNPDeviceID -match 'VEN_1002' } | ForEach-Object {
+        [pscustomobject]@{ Name = $_.Name; Driver = $_.DriverVersion; Basic = $_.Name -match '^Microsoft Basic Display'
+                           IGpu = $_.Name -match 'Radeon(\(TM\))?( \d+M)? Graphics\s*$'; MiB = [int](($memByName[$_.Name] + 0) / 1MB) } })
+    if (-not @($amdCards | Where-Object { -not $_.Basic }).Count) { Fail 'The AMD card has no AMD driver (Windows shows it as Microsoft Basic Display Adapter). Install AMD Software: Adrenalin Edition from https://www.amd.com/en/support, restart, then run this again.' }
+    $amd = @($amdCards | Where-Object { -not $_.Basic -and -not $_.IGpu } | Sort-Object MiB -Descending)[0]
+    if (-not $amd) { Fail 'No NVIDIA GPU found (nvidia-smi missing), and the only AMD graphics are integrated in the processor. This installer needs an NVIDIA card with 12 GB or more (or, experimental, an AMD Radeon RX 7000 / RX 9000 card with 16 GB).' }
+    Say "GPU  $($amd.Name)  $(if ($amd.MiB) { "$($amd.MiB) MiB" } else { 'memory size unknown' })  AMD driver $($amd.Driver)"
+    Say 'note  AMD support is EXPERIMENTAL: not yet tested on a real AMD card. Please report how it went (docs\OTHER-GPUS.md, "AMD").' Yellow
+    $VramMiB = if ($TestVramMiB) { $TestVramMiB } else { $amd.MiB }
+    # On AMD the whole chat memory stays on the card (no tier in system RAM): 12 GB cards have no room for a useful window.
+    if ($VramMiB -and $VramMiB -lt 15000) { Fail "Kintsugi on AMD needs a card with 16 GB or more (the whole chat memory stays on the card); this card has $VramMiB MiB." }
+    $Fam = if ($AmdFamily) { $AmdFamily }
+           elseif ($amd.Name -match 'RX 90[67]0|RX 9060|R9700|AI PRO R9') { 'rdna4' }
+           elseif ($amd.Name -match 'RX 7[789]\d\d|PRO W7[789]\d\d') { 'rdna3' }
+           else { Fail "$($amd.Name): not a card Cary Palmer's AMD builds support (RDNA3: RX 7900 / 7800, Radeon PRO W7900 / W7800 / W7700; RDNA4: RX 9070 / 9060 XT, Radeon AI PRO R9700). If it is one of them, run again with -AmdFamily rdna3 or rdna4." }
+    Say "AMD  family $($Fam): Cary Palmer's Kintsugi-27B amd-v1.0 $Fam bundle" Cyan
+    $SmallCard = $false
+    $Ctx = 262144          # the real window comes from Cary's launcher (dry run) once the bundle is here
+} else {
 $gpu = (& nvidia-smi --query-gpu=name,memory.total,driver_version,compute_cap --format=csv,noheader,nounits | Select-Object -First 1).Split(',') | ForEach-Object { $_.Trim() }
 Say "GPU  $($gpu[0])  $($gpu[1]) MiB  driver $($gpu[2])  compute $($gpu[3])"
 $VramMiB = if ($TestVramMiB) { $TestVramMiB } else { [int]$gpu[1] }
@@ -91,6 +143,7 @@ if ($SmallCard) {
     if ($RamGB -lt 15) { Say 'note  16 GB of RAM or more is recommended; with less, close other programs while chatting.' Yellow }
 }
 if ([double]($gpu[2].Split('.')[0]) -lt 580) { Fail "NVIDIA driver 580 or newer is required (Kintsugi's engine); you have $($gpu[2])." }
+}   # end of the NVIDIA checks (unchanged)
 $hv = (& hermes --version 2>$null | Select-Object -First 1)
 if (-not $hv) { Fail 'Hermes was not found on PATH. Install the Hermes desktop app first (it adds the hermes command).' }
 Say "Hermes  $hv"
@@ -119,7 +172,55 @@ function Get-Verified($url, $sha, $dst) {
 }
 foreach ($f in $Needed) { Get-Verified $f.url $f.sha $f.dst }
 
-if ($WantKintsugi) {
+if ($IsAmd) {
+    # Cary's AMD bundle for this family: the pinned SHA-256 must also be the one in his SHA256SUMS-amd-v1.0.txt.
+    function Install-AmdBundle($fam) {
+        $z = $AmdZips[$fam]
+        $dir = Join-Path $InstallDir "kintsugi\amd-$fam"
+        if (Test-Path (Join-Path $dir 'Kintsugi-27B\bin\llama-server.exe')) { Say "ok    Kintsugi AMD engine ($fam, already here)" Green; return }
+        $sums = Join-Path $InstallDir 'kintsugi\SHA256SUMS-amd-v1.0.txt'
+        New-Item -ItemType Directory -Force (Split-Path $sums) | Out-Null
+        & curl.exe -L --fail -s -S -o $sums $AmdSumsUrl
+        if ($LASTEXITCODE -ne 0) { Fail "download failed: $AmdSumsUrl" }
+        $listed = ((Get-Content $sums | Select-String ([regex]::Escape($z.name))).Line -split '\s+')[0]
+        if ("$listed".ToLower() -ne $z.sha) { Fail "Cary's SHA256SUMS-amd-v1.0.txt lists $listed for $($z.name), this installer expects $($z.sha). Nothing installed from it." }
+        $zip = Join-Path $InstallDir "kintsugi\$($z.name)"
+        if ($ReuseFrom) { $c = Get-ChildItem $ReuseFrom -Recurse -File -Filter $z.name -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c -and (Get-Sha $c.FullName) -eq $z.sha) { Copy-Item $c.FullName $zip -Force } }
+        if (-not ((Test-Path $zip) -and (Get-Sha $zip) -eq $z.sha)) { Say "get   $($z.name) ($($z.gb) GB)"; & curl.exe -L --fail --retry 5 -C - -o $zip "https://github.com/professorpalmer/Kintsugi-27B/releases/download/amd-v1.0/$($z.name)" }
+        if ((Get-Sha $zip) -ne $z.sha) { Move-Item $zip "$zip.bad" -Force; Fail "checksum mismatch for $($z.name) (kept as .bad)" }
+        Say "ok    $($z.name) (verified against SHA256SUMS-amd-v1.0.txt)" Green
+        Expand-Zip $zip $dir
+        if (-not (Test-Path (Join-Path $dir 'Kintsugi-27B\bin\llama-server.exe'))) { Fail "the AMD bundle did not unpack to $dir\Kintsugi-27B" }
+    }
+    # Cary's launcher in dry-run mode: it finds the card (the real gfx id), checks the bundle matches it, and prints the
+    # window that fits now. It starts nothing.
+    function Invoke-AmdDryRun($fam, $vision) {
+        $sv = Join-Path $InstallDir "kintsugi\amd-$fam\Kintsugi-27B\start-server.ps1"
+        $set = @{ KINTSUGI_MODEL = (Join-Path $InstallDir 'kintsugi\models\Kintsugi-27B-12G.gguf')
+                  KINTSUGI_MMPROJ = (Join-Path $InstallDir 'kintsugi\models\mmproj-Qwen3.8-27B-Q8_0.gguf'); KINTSUGI_LAYER = '0'; KINTSUGI_VISION = $vision }
+        foreach ($k in $set.Keys) { Set-Item "env:$k" $set[$k] }
+        try { $o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $sv -DryRun 2>&1 | ForEach-Object { "$_" }); $code = $LASTEXITCODE }
+        finally { foreach ($k in $set.Keys) { Remove-Item "env:$k" -ErrorAction SilentlyContinue } }
+        $o | ForEach-Object { Add-Content -Path $Log -Value "dry run ($fam, vision $vision): $_" -Encoding UTF8 }
+        @{ code = $code; out = ($o -join "`n") }
+    }
+    Install-AmdBundle $Fam
+    $r = Invoke-AmdDryRun $Fam 'auto'
+    if ($r.code -ne 0 -and $r.out -match 'needs the (RDNA\d) bundle') {
+        $Fam = $Matches[1].ToLower(); Say "note  Cary's launcher says this card needs the $Fam bundle: getting that one" Yellow
+        Install-AmdBundle $Fam; $r = Invoke-AmdDryRun $Fam 'auto'
+    }
+    if ($r.code -ne 0 -and $r.out -match 'only \d+ tokens of K/V fit') {
+        $r2 = Invoke-AmdDryRun $Fam 'cpu'
+        if ($r2.code -eq 0) { $r = $r2; Say 'note  little free video memory now: the vision encoder will run on the CPU when the card has no room for it' Yellow }
+    }
+    if ($r.code -ne 0) { Fail ("Cary's AMD launcher (dry run) stopped:`n  " + (($r.out -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 6) -join "`n  ")) }
+    if ($r.out -notmatch '(?m)^kv\s+(q8_0|q4_0), window (\d+) tokens') { Fail 'could not read the chat window from the AMD launcher''s dry run (see the log)' }
+    $Ctx = [int]$Matches[2]
+    Say "ok    $((($r.out -split "`n") | Where-Object { $_ -match '^card ' } | Select-Object -First 1))" Green
+    Say "ok    chat window $Ctx tokens ($($Matches[1]) cache), all on the card. Close other programs that use the card before chatting for the most room." Green
+}
+if ($WantKintsugi -and -not $IsAmd) {
     $kb = Join-Path $InstallDir 'kintsugi\bundle\Kintsugi-27B\bin\llama-server.exe'
     if (-not (Test-Path $kb)) {
         $zip = Join-Path $InstallDir 'kintsugi\Kintsugi-27B-v1.2.5-win-x64.zip'
@@ -197,8 +298,18 @@ if ($WantMirai) { Get-Verified $Files[2].url $Files[2].sha $Files[2].dst }   # v
 # ── 4. launch settings + key ────────────────────────────────────────────────────────────────────────────────────
 $ports = @{ 'mirai-launch.json' = $PortBase; 'kintsugi-launch.json' = $PortBase + 1 }
 foreach ($n in $ports.Keys) {
-    $j = Get-Content (Join-Path $Repo "config\$n") -Raw | ConvertFrom-Json
+    # AMD: Kintsugi from config\kintsugi-amd-launch.json (Cary's AMD launcher's settings) with this family's bundle
+    $src = if ($IsAmd -and $n -eq 'kintsugi-launch.json') { 'kintsugi-amd-launch.json' } else { $n }
+    $raw = Get-Content (Join-Path $Repo "config\$src") -Raw
+    if ($IsAmd) { $raw = $raw.Replace('{root}/kintsugi/amd/', "{root}/kintsugi/amd-$Fam/") }
+    $j = $raw | ConvertFrom-Json
     $j.port = $ports[$n]
+    if ($IsAmd -and $n -eq 'kintsugi-launch.json') {
+        # sized by the plugin at every start (Cary's AMD rules); ctx = the window found now, which Hermes is told
+        $j | Add-Member -NotePropertyName vram_plan -NotePropertyValue ([ordered]@{ engine = 'kintsugi-amd'; ctx = $Ctx; vision = 'auto' }) -Force
+    } elseif ($IsAmd) {
+        $j | Add-Member -NotePropertyName unsupported -NotePropertyValue 'Mirai needs an NVIDIA card (its engine is CUDA-only). On this AMD card, use Kintsugi (local).' -Force
+    }
     if ($SmallCard) {
         $eng = $n.Split('-')[0]
         # mirai: q8_0 cache, vision encoder on the CPU (Cary's 12 GB defaults); kintsugi: q4_0, vision on the GPU from 16 GB
@@ -289,4 +400,8 @@ if (-not $NoSmokeTest) {
 Say ''
 if ($pass) { Say 'Done. Open Hermes, pick the profile, start a New session and choose a model:' Cyan; Say '  Mirai (local) or Kintsugi (local): the models as published' Cyan; Say '  ... (local, uncensored): the same model with alesha-pro''s refusal vector (see SAFETY.md)' Cyan }
 Say $(if ($pass) { '' } else { "Installed, but a test chat failed: see $Log and $InstallDir\logs\" }) $(if ($pass) { 'Cyan' } else { 'Red' })
+if ($IsAmd) {
+    Say 'AMD support is EXPERIMENTAL and this is one of its first runs on a real card. Please send a report, it takes a minute:' Yellow
+    Say "  powershell -ExecutionPolicy Bypass -File `"$(Join-Path $Repo 'tests\amd_report.ps1')`" -InstallDir `"$InstallDir`" -HermesProfile $HermesProfile" Yellow
+}
 Say "Log: $Log"

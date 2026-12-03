@@ -45,7 +45,7 @@ All four have the full **262,144-token context** and **image input**. The **unce
 
 ## Install
 
-**For any NVIDIA RTX 30, 40 or 50 card with 12 GB or more** (RTX 3060 12 GB, 3080, 3090, 4070, 4080, 4090, 5070, 5080, 5090...):
+**For any NVIDIA RTX 30, 40 or 50 card with 12 GB or more** (RTX 3060 12 GB, 3080, 3090, 4070, 4080, 4090, 5070, 5080, 5090...). AMD Radeon RX 7000 / 9000 cards with 16 GB: [experimental, Kintsugi only](docs/OTHER-GPUS.md#amd-radeon-experimental).
 
 1. Install the [Hermes desktop app](https://github.com/NousResearch/hermes-agent) and open it once.
 2. Open **PowerShell** (Start menu > type `PowerShell` > Enter), paste this line and press Enter:
@@ -57,7 +57,7 @@ All four have the full **262,144-token context** and **image input**. The **unce
 3. Type `y` when it shows the download size, then wait (about 23 GB, so it can take a while).
 4. In Hermes: pick the **`local-27b`** profile > **New session** > choose **Mirai (local)** or **Kintsugi (local)**, or their **(local, uncensored)** entries.
 
-The line installs the latest release (now **v1.0.0**), not work in progress. To pin that exact version, for example in your own docs: `irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.0.0/setup.ps1 | iex`
+The line installs the latest release (now **v1.1.0**), not work in progress. To pin that exact version, for example in your own docs: `irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.1.0/setup.ps1 | iex`
 
 Rather not paste a command? Download this repo (green **Code** button > **Download ZIP**), unzip it and double-click
 [`install/Install.cmd`](install/Install.cmd). Same installer.
@@ -121,6 +121,9 @@ An optional ice-blue (#E8F2FF) theme for the Hermes desktop app: frosted panels,
 | **32 GB** (RTX 5090) | One click | One click | on the card |
 | **16-24 GB** (RTX 5080, 5070 Ti, 4080, 4090, 3090) | One click | One click | 5090 held to a 5080's free memory |
 | **12 GB** (RTX 5070, 4070, 3060, 3080) | One click, default | One click | 5090 held to a 5070's free memory |
+| **AMD Radeon, 16 GB+** (RX 7900 / 7800, RX 9070 / 9060 XT) | **Experimental** | No (CUDA-only engine) | **Not yet tested on a real AMD card** |
+
+**AMD (experimental, not yet tested on a real AMD card):** on a PC with a Radeon RX 7000 / RX 9000 card (16 GB or more) and no NVIDIA card, the same installer sets up Kintsugi with Cary Palmer's [AMD release](https://github.com/professorpalmer/Kintsugi-27B/releases/tag/amd-v1.0), sized by his AMD launcher's rules. On AMD the whole chat stays on the card, so the window is smaller (about 74K tokens on a 16 GB card, up to 262K on 24 GB). Everything that can be checked without an AMD card is checked; the rest needs you: [what works, what's checked, and how to send a report](docs/OTHER-GPUS.md#amd-radeon-experimental).
 
 Mirai's engine comes prebuilt for RTX 30, 40 and 50 cards (same source, [releases](https://github.com/HoboStank/hermes-local-27b/releases)). The RTX 30/40 build passed the same fit, needle, image and refusal tests on the 5090 through its portable code; runs on real RTX 30/40 cards are still to come. RTX 20 cards (2060 12 GB) get Kintsugi only, unless Visual Studio 2022 C++ and CUDA 13 are installed to build Mirai's engine.
 

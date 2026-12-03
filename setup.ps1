@@ -8,11 +8,11 @@ branch) into %USERPROFILE%\hermes-local-27b\installer and runs install\install.p
 downloading anything big). Nothing outside that folder and the Hermes profile it creates is changed.
 
 A pinned copy of this line (for docs that should not change under their readers) uses the same tag in the address:
-    irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.0.0/setup.ps1 | iex
+    irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.1.0/setup.ps1 | iex
 Testing a branch: $env:HL27B_REF = 'branch-name' first.  Releasing: set $release to the new tag, commit, then tag.
 #>
 $ErrorActionPreference = 'Stop'
-$release = 'v1.0.0'
+$release = 'v1.1.0'
 $branch = if ($env:HL27B_REF) { $env:HL27B_REF } elseif ($env:HL27B_BRANCH) { $env:HL27B_BRANCH } else { $release }
 $root = Join-Path $env:USERPROFILE 'hermes-local-27b'
 $dir = Join-Path $root 'installer'
@@ -28,8 +28,16 @@ if (-not (Get-Command hermes -ErrorAction SilentlyContinue)) {
     return
 }
 if (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
-    Write-Host '  No NVIDIA graphics card found (nvidia-smi is missing). These models need one with 12 GB or more.' -ForegroundColor Yellow
-    return
+    # AMD Radeon card (PCI vendor 1002, not the graphics built into a Ryzen processor): experimental, Kintsugi only;
+    # the installer checks the card in detail.
+    if (@(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.PNPDeviceID -match 'VEN_1002' -and $_.Name -notmatch 'Radeon(\(TM\))?( \d+M)? Graphics\s*$' }).Count) {
+        Write-Host '  AMD Radeon card found. AMD support is EXPERIMENTAL (not yet tested on a real AMD card): Kintsugi only,' -ForegroundColor Yellow
+        Write-Host '  for Radeon RX 7000 / RX 9000 cards with 16 GB or more.' -ForegroundColor Yellow
+    } else {
+        Write-Host '  No NVIDIA graphics card found (nvidia-smi is missing). These models need one with 12 GB or more' -ForegroundColor Yellow
+        Write-Host '  (or, experimental, an AMD Radeon RX 7000 / RX 9000 card with 16 GB or more).' -ForegroundColor Yellow
+        return
+    }
 }
 
 New-Item -ItemType Directory -Force $root | Out-Null
