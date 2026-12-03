@@ -79,7 +79,7 @@ RTX 20 cards get Kintsugi only, unless Visual Studio 2022 C++ and CUDA 13 are in
 Mirai isn't offered: its engine is CUDA-only. Not supported (Cary's builds have no code for them): RX 6000, RX 7600,
 12 GB cards, and graphics built into Ryzen processors. Linux comes later, as a separate step.
 
-**Install** (from the first release after v1.0.0, which is NVIDIA-only): the same setup line or `Install.cmd`, with the newest AMD driver (AMD Software: Adrenalin Edition). The
+**Install** (from v1.1.0; v1.0.0 is NVIDIA-only): the same setup line or `Install.cmd`, with the newest AMD driver (AMD Software: Adrenalin Edition). The
 installer sees there's no NVIDIA card, picks the bundle for your card's family (`-AmdFamily rdna3` or `rdna4` to choose
 it yourself), checks it against Cary's `SHA256SUMS-amd-v1.0.txt`, and runs Cary's own launcher in dry-run mode, which
 finds the card, checks the bundle matches it and prints the chat window that fits (it starts nothing). Then it sets
