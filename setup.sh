@@ -37,8 +37,11 @@ main() {
   mkdir -p "$TMP" && tar -xzf "$ROOT/installer.tar.gz" -C "$TMP" || { echo '  Could not unpack the installer.'; return 1; }
   SRC="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -1)"
   # Keep the previous copy instead of deleting it (renamed with its date).
-  [ -e "$DIR" ] && mv "$DIR" "$ROOT/installer-old-$(date +%Y%m%d%H%M%S)"
-  mv "$SRC" "$DIR" && rmdir "$TMP"      # rmdir: the now-empty unpack folder
+  if [ -e "$DIR" ]; then
+    mv "$DIR" "$ROOT/installer-old-$(date +%Y%m%d%H%M%S)" || { echo '  Could not set the previous installer copy aside.'; return 1; }
+  fi
+  mv "$SRC" "$DIR" || { echo '  Could not move the installer into place.'; return 1; }
+  rmdir "$TMP"      # the now-empty unpack folder
   bash "$DIR/install/install.sh" --install-dir "$ROOT" "$@"
 }
 main "$@"

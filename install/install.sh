@@ -117,7 +117,9 @@ HV="$(hermes --version 2> /dev/null | head -1)"
 MINOR="$(echo "$HV" | sed -n -E 's/.*v0\.([0-9]+)\..*/\1/p')"
 [ -n "$MINOR" ] && [ "$MINOR" -lt 23 ] && fail "Hermes 0.23 or newer is required (update Hermes first: hermes update)."
 FREE_GB=$(( $(df -Pk "$INSTALL_DIR" | awk 'NR == 2 { print $4 }') / 1048576 ))
-[ "$FREE_GB" -ge 15 ] || fail "At least 15 GB free is needed in $INSTALL_DIR; $FREE_GB GB free."
+# 15 GB for a first install; a run again (upgrade, or after a failed test) with the 11 GB model already here needs ~4
+NEED_GB=15; [ -s "$INSTALL_DIR/kintsugi/models/Kintsugi-27B-12G.gguf" ] && NEED_GB=4
+[ "$FREE_GB" -ge "$NEED_GB" ] || fail "At least $NEED_GB GB free is needed in $INSTALL_DIR; $FREE_GB GB free."
 MEMLOCK="$(ulimit -l 2> /dev/null)"
 
 say "  install folder : $INSTALL_DIR"
@@ -127,6 +129,8 @@ say "  GPU            : $BEST, $BEST_MIB MiB ($FAM). GPUs found: $FOUND"
 say "  models         : Kintsugi (Mirai's engine is CUDA-only). Downloads up to ~$(python3 -c "print(round(10.55 + 0.63 + 0.001 + ${AMD_GB[$FAM]}, 1))") GB"
 say "  AMD support on Linux is EXPERIMENTAL: not yet run on a real Linux AMD PC. Please report how it went (tests/amd_report.sh)." "$C_YEL"
 if [ $YES = 0 ]; then
+  # no terminal (run by a script or an agent): stop with an error, so nobody mistakes "nothing installed" for success
+  { : < /dev/tty; } 2> /dev/null || fail "there is no terminal to answer \"Continue?\", so nothing was installed. To install without the question, add --yes (with the setup line: ... | bash -s -- --yes)."
   ANS=""; { read -r -p "Continue? (y/n) " ANS < /dev/tty; } 2> /dev/null   # piped from curl: the answer comes from the terminal
   case "$ANS" in y|Y|yes|Yes) ;; *) say "Nothing installed."; exit 0 ;; esac
 fi
@@ -312,7 +316,7 @@ else
   say "Installed, but a test chat failed: see $LOG and $INSTALL_DIR/logs/" "$C_RED"
 fi
 if [ "$MEMLOCK" != unlimited ]; then
-  say "note  context checkpoints are off: the locked-memory limit is ${MEMLOCK:-unknown} KiB (ulimit -l). An edited conversation is then read again from the start. To turn them on, see docs/OTHER-GPUS.md (Linux): set the limit to unlimited and RESTART the computer (a new login is not enough on a systemd desktop)." "$C_YEL"
+  say "note  this terminal's locked-memory limit is ${MEMLOCK:-unknown} KiB (ulimit -l), not unlimited. If Hermes has the same limit, context checkpoints are off: an edited conversation is then read again from the start. The plan line in $INSTALL_DIR/logs/kintsugi-server.log says which (checkpoints on / OFF). To turn them on, see docs/OTHER-GPUS.md (Linux): set the limit to unlimited and RESTART the computer (a new login is not enough on a systemd desktop)." "$C_YEL"
 fi
 say "AMD on Linux is EXPERIMENTAL and this is one of its first runs. Please send a report, it takes a minute:" "$C_YEL"
 say "  bash \"$REPO/tests/amd_report.sh\" --install-dir \"$INSTALL_DIR\" --profile $PROFILE" "$C_YEL"

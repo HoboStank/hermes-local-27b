@@ -159,6 +159,15 @@ check((card["dev"], v["used_system"], v["free"], v["display"]) == ("ROCm1", 1100
 (dev / "drm/card1/card1-HDMI-A-1/status").write_text("disconnected\n")
 check(p.amd_linux_view(card, 1, sysfs)["display"] is False, "sysfs: no connected connector = headless")
 check(p.amd_linux_view(card, 1, ROOT / "no-sys")["free"] == 24484, "sysfs unreadable: the engine's free figure")
+sys2 = ROOT / "sys2"        # a GPU node without a gfx id before the card: the view counts nodes as the arch map does
+for i, props in enumerate(["simd_count 12\ngfx_target_version 0\ndrm_render_minor 128",
+                           "simd_count 192\ngfx_target_version 110000\ndrm_render_minor 129"]):
+    (sys2 / "class/kfd/kfd/topology/nodes" / str(i)).mkdir(parents=True)
+    (sys2 / "class/kfd/kfd/topology/nodes" / str(i) / "properties").write_text(props + "\n")
+(sys2 / "class/drm/renderD129/device").mkdir(parents=True)
+(sys2 / "class/drm/renderD129/device/mem_info_vram_used").write_text(str(700 * 1048576) + "\n")
+check(p.amd_linux_archs(p.amd_kfd_nodes(sys2), {})[0] == {0: "gfx1100"}
+      and p.amd_linux_view(card, 0, sys2)["used_system"] == 700, "a node without a gfx id: ROCm0 reads the card's own sysfs")
 proc = ROOT / "proc"
 (proc / "net").mkdir(parents=True)
 hdr = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"

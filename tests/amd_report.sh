@@ -54,13 +54,19 @@ LAUNCH="$INSTALL_DIR/kintsugi-launch.json"
 if [ ! -f "$LAUNCH" ]; then
   add "STOP      no kintsugi-launch.json in the install folder: run the installer first (or pass --install-dir)"
 else
-  read -r BIN PORT PLAN < <(python3 - "$LAUNCH" "$INSTALL_DIR" << 'PY'
+  # tab-separated: the install folder may have spaces in it
+  BIN=""; PORT=""; PLAN=""
+  IFS=$'\t' read -r BIN PORT PLAN < <(python3 - "$LAUNCH" "$INSTALL_DIR" 2> /dev/null << 'PY'
 import json, sys
 j = json.load(open(sys.argv[1], encoding="utf-8"))
-print(j["binary"].replace("{root}", sys.argv[2]), j["port"], json.dumps(j.get("vram_plan"), separators=(",", ":")))
+print(j["binary"].replace("{root}", sys.argv[2]), j["port"], json.dumps(j.get("vram_plan"), separators=(",", ":")), sep="\t")
 PY
 )
-  BUNDLE="$(dirname "$(dirname "$BIN")")"
+  BUNDLE="$(dirname "$(dirname "${BIN:-/nonexistent/bin/x}")")"
+fi
+if [ -f "$LAUNCH" ] && { [ -z "$BIN" ] || [ ! -f "$BUNDLE/start-server.sh" ]; }; then
+  add "STOP      kintsugi-launch.json could not be read, or its engine folder has no start-server.sh: run the installer again"
+elif [ -f "$LAUNCH" ]; then
   add "plan      $PLAN"
   while IFS= read -r l; do add "bundle    $l"; done < <(grep -E '^(release|family|targets|engine|rocm) ' "$BUNDLE/BUILD.txt" 2> /dev/null)
   if [ -f "$BUNDLE/autotune.txt" ]; then add "autotune  $(grep = "$BUNDLE/autotune.txt" | tr '\n' ' ')"; else add 'autotune  none (the baked set of the family)'; fi
@@ -92,7 +98,18 @@ fi
 add '==== end of report ===='
 
 # no user name, computer name or folder paths
-TEXT="$(printf '%s\n' "${LINES[@]}" | sed -e "s#$INSTALL_DIR#<install>#g" -e "s#$HOME#~#g" -e "s#\b$(hostname 2> /dev/null || echo __nohost__)\b#<pc>#g" -e "s#\b${USER:-$(id -un)}\b#<user>#g")"
+# Folders are replaced as plain text (no pattern characters); the computer and user name as whole words, and only
+# when 3+ characters long, so a short name does not rewrite ordinary words in the report.
+TEXT="$(printf '%s\n' "${LINES[@]}" | python3 -c '
+import re, sys
+text, (inst, home, host, user) = sys.stdin.read(), sys.argv[1:5]
+for path, rep in ((inst, "<install>"), (home, "~")):
+    if path:
+        text = text.replace(path, rep)
+for name, rep in ((host, "<pc>"), (user, "<user>")):
+    if len(name) >= 3:
+        text = re.sub(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", rep, text)
+sys.stdout.write(text)' "$INSTALL_DIR" "$HOME" "$(hostname 2> /dev/null)" "${USER:-$(id -un)}")"
 FILE="$INSTALL_DIR/logs/amd-report-$(date +%Y%m%d-%H%M%S).txt"
 mkdir -p "$(dirname "$FILE")" && printf '%s\n' "$TEXT" > "$FILE"
 CLIP="not copied (copy it from the file)"

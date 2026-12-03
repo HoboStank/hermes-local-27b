@@ -479,7 +479,7 @@ def amd_linux_gpu_view(card: dict[str, Any], used: int | None, headless: bool) -
 def amd_linux_view(card: dict[str, Any], phys: int, sysfs: Path | None = None) -> dict[str, Any]:
     """Reads the card's sysfs folder (from the GPU node's drm_render_minor), as start-server.sh does."""
     sysfs = sysfs or _SYSFS
-    nodes = amd_kfd_nodes(sysfs)
+    nodes = [nd for nd in amd_kfd_nodes(sysfs) if nd["arch"]]   # numbered as amd_linux_archs numbers them
     dev = None
     if 0 <= phys < len(nodes) and nodes[phys]["render"]:
         d = sysfs / "class" / "drm" / f"renderD{nodes[phys]['render']}" / "device"
