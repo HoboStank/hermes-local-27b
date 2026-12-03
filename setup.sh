@@ -8,13 +8,13 @@
 # ~/hermes-local-27b/installer and runs install/install.sh from it (which checks the PC with Cary Palmer's own
 # launcher and asks before downloading anything big). Nothing outside that folder and the Hermes profile it creates
 # is changed. A pinned copy of this line uses the same tag in the address:
-#     curl -fsSL https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.2.0/setup.sh | bash
+#     curl -fsSL https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.2.1/setup.sh | bash
 # Testing a branch: HL27B_REF=branch-name first.  Releasing: set RELEASE (and $release in setup.ps1) to the new tag,
 # commit, then tag.
 # Everything is in main(), run on the last line: a download cut short runs nothing.
 main() {
   set -u
-  local RELEASE='v1.2.0'
+  local RELEASE='v1.2.1'
   local REF="${HL27B_REF:-$RELEASE}"
   local ROOT="$HOME/hermes-local-27b" DIR TMP SRC
   DIR="$ROOT/installer"

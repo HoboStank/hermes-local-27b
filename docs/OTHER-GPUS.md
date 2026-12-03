@@ -250,7 +250,7 @@ directly and started the server with its launch settings; he did not run the ins
 - **The uncensored entry:** the vector with `--cvec-mode project` works on AMD: 6 of 6 refusals answered, no speed cost.
 - **Images and long chats:** vision on the card works, and recall passed at 69,058 and 127,419 tokens.
 - **Speed:** about 40 tokens/s with the default settings, about 70 tuned (see the self-test above).
-- **A bug, fixed after v1.2.0:** when the plugin stopped the server (switching between the plain and uncensored entry,
+- **A bug, fixed in v1.2.1:** when the plugin stopped the server (switching between the plain and uncensored entry,
   or to the other model), llama-server could hang in the ROCm shutdown and keep its VRAM. The plugin now waits for it
   to exit and kills it after 10 seconds, as Cary's `stop.sh` does.
 
