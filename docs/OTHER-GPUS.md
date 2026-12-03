@@ -62,8 +62,92 @@ as above (results in RESULTS.md); native runs on RTX 30/40 cards are still to co
 RTX 20 cards get Kintsugi only, unless Visual Studio 2022 C++ and CUDA 13 are installed to build Mirai's engine
 ([MIRAI-ENGINE.md](MIRAI-ENGINE.md)).
 
+## AMD Radeon (EXPERIMENTAL)
+
+> [!WARNING]
+> **Experimental: not yet tested on a real AMD card.** I only have an RTX 5090. Everything below is checked without
+> an AMD card (see "What was checked"). If you have one of these cards, please try it and send a report: that is the test.
+
+**Kintsugi only**, on Windows 10 / 11, with a **16 GB or bigger** Radeon card that Cary Palmer's
+[AMD release amd-v1.0](https://github.com/professorpalmer/Kintsugi-27B/releases/tag/amd-v1.0) supports:
+
+| Family | Cards | Cary's bundle |
+|---|---|---|
+| RDNA3 | RX 7900 XTX, RX 7900 XT, RX 7900 GRE, RX 7800 XT, Radeon PRO W7900 / W7800 / W7700 | `Kintsugi-27B-amd-v1.0-rdna3-win-x64.zip` |
+| RDNA4 | RX 9070 XT, RX 9070, RX 9060 XT 16 GB, Radeon AI PRO R9700 | `Kintsugi-27B-amd-v1.0-rdna4-win-x64.zip` |
+
+Mirai isn't offered: its engine is CUDA-only. Not supported (Cary's builds have no code for them): RX 6000, RX 7600,
+12 GB cards, and graphics built into Ryzen processors. Linux comes later, as a separate step.
+
+**Install** (from the first release after v1.0.0, which is NVIDIA-only): the same setup line or `Install.cmd`, with the newest AMD driver (AMD Software: Adrenalin Edition). The
+installer sees there's no NVIDIA card, picks the bundle for your card's family (`-AmdFamily rdna3` or `rdna4` to choose
+it yourself), checks it against Cary's `SHA256SUMS-amd-v1.0.txt`, and runs Cary's own launcher in dry-run mode, which
+finds the card, checks the bundle matches it and prints the chat window that fits (it starts nothing). Then it sets
+up "Kintsugi (local)" and "Kintsugi (local, uncensored)" as on NVIDIA.
+
+### How it differs from NVIDIA
+
+On AMD **the whole chat memory stays on the card**: Cary's AMD engine doesn't have the tier in system RAM yet. So the
+chat window depends on the card's free memory, not on 262K:
+
+| Card | Free when the model starts | Chat window (images on the card) |
+|---|---:|---:|
+| 16 GB (RX 9070 XT), desktop running | 15,700 MiB | 73,728 tokens (q4_0) |
+| 16 GB, a browser holding ~2.5 GB | 13,830 MiB | 53,248 tokens (images moved to the CPU) |
+| 20 GB (RX 7900 XT), desktop running | 19,964 MiB | 155,648 tokens (q8_0) |
+| 24 GB (RX 7900 XTX) | 23,860+ MiB | 249,856-262,144 tokens (q8_0) |
+
+Each time Kintsugi starts, the plugin sizes it with **Cary's AMD launcher's rules** (`start-server.ps1` of amd-v1.0,
+ported to `plan_vram_amd` in the plugin): the free memory is the smaller of the engine's figure and Windows' GPU
+counters; 11,558 MiB for the model, 1,364 more for images on the card, 512 MiB margin plus 512 for the desktop; the
+largest window that fits, in steps of 4,096 tokens; q8_0 when 131,072 tokens or more fit, else q4_0. It picks the card
+like his launcher (the discrete card with the most memory; integrated graphics are skipped, and with two GPUs the
+engine sees only the chosen one), and uses his speed switches for the family, or the ones his self-test wrote
+(`autotune.txt`). None of the NVIDIA constants are used.
+
+Two things the plugin adds on top of his rules: the window is capped at what the installer told Hermes (so Hermes
+never sends more than the server holds), and if images on the card would leave no room, the vision encoder moves to
+the CPU instead of the model not starting. If the card is too full even then, the chat says so ("close games or
+other AI apps").
+
+**The uncensored entry on AMD:** the same refusal vector with `--cvec-mode project`. Cary's AMD engine source
+(`engine-src-82eb8812b`) has the flag, and the projection is built from plain ggml operations, so it isn't CUDA-only.
+Whether it uncensors as well on AMD as on NVIDIA isn't measured yet.
+
+### What was checked (without an AMD card)
+
+- **Downloads:** both Windows zips, the engine source and the sums file of amd-v1.0, hashed here: they match Cary's
+  `SHA256SUMS-amd-v1.0.txt` and the hashes on his release page. The installer pins them and checks both.
+- **The sizing port:** [`tests/test_plan_vram_amd.py`](../tests/test_plan_vram_amd.py) runs 13 made-up AMD PCs
+  ([`tests/amd_scenarios.json`](../tests/amd_scenarios.json): 16-24 GB cards, a display or not, an integrated GPU next
+  to the card, two cards, a full card, a self-test `autotune.txt`, the wrong family, an unsupported card) and checks
+  the window, cache type, card choice, speed switches and every server argument against the launcher, line by line.
+  Two of them are real PCs from Cary's issues, and the port gives the same windows he published: 53,248 tokens on
+  RichardYule's RX 9070 XT ([#40](https://github.com/professorpalmer/Kintsugi-27B/issues/40)) and 122,880 on
+  luluijn's RX 7800 XT ([#23](https://github.com/professorpalmer/Kintsugi-27B/issues/23)).
+- [`tests/amd_dryrun.ps1`](../tests/amd_dryrun.ps1) runs Cary's launcher itself in dry-run mode on the same made-up
+  PCs (its own test switches replace the GPU, so no AMD card is needed); the test then also compares against that.
+- **NVIDIA unchanged:** the NVIDIA installer path, launch files and sizing are the same as v1.0.0 (same tests, and
+  both installers run side by side on the RTX 5090 wrote the same files).
+
+**Not checked:** anything on a real Radeon card: that the engine starts from Hermes, the speed, images, the uncensored
+entry, and the installer's card detection on a real AMD PC.
+
+### Send a report
+
+After installing, run this in PowerShell. It changes nothing, takes a few minutes, copies a report without user
+names or folder paths to the clipboard and opens a new issue with the
+[AMD test template](https://github.com/HoboStank/hermes-local-27b/issues/new?template=amd-test.md):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\hermes-local-27b\installer\tests\amd_report.ps1"
+```
+
+I'll add every result here, with credit.
+
 ## Requirements
 
-- NVIDIA card with 12 GB or more, driver 580 or newer.
+- NVIDIA card with 12 GB or more, driver 580 or newer. Or (experimental) an AMD Radeon RX 7000 / RX 9000 card with
+  16 GB or more and the AMD Software: Adrenalin Edition driver.
 - 16 GB of RAM minimum, 32 GB recommended (the part of the chat memory that's not on the card lives there).
 - About 30 GB of free disk.

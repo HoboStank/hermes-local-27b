@@ -21,7 +21,7 @@ jobs:
       - name: PowerShell scripts parse (Windows PowerShell 5.1 and PowerShell 7)
         shell: pwsh
         run: |
-          $files = 'install/install.ps1', 'setup.ps1'
+          $files = 'install/install.ps1', 'setup.ps1', 'tests/amd_report.ps1', 'tests/amd_dryrun.ps1'
           $bad = 0
           foreach ($f in $files) {
             $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$e)
@@ -32,7 +32,7 @@ jobs:
           if ($bad) { exit 1 }
 
       - name: Python compiles
-        run: python -m py_compile plugin/local-27b/__init__.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py tests/test_variants.py
+        run: python -m py_compile plugin/local-27b/__init__.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py tests/test_variants.py tests/test_plan_vram_amd.py
 
       - name: Launch settings are valid JSON
         run: python -c "import json,glob; [json.load(open(f, encoding='utf-8')) for f in glob.glob('config/*.json')]; print('ok')"
@@ -42,3 +42,6 @@ jobs:
 
       - name: Plain and uncensored entries differ only by the refusal vector
         run: python tests/test_variants.py
+
+      - name: AMD plan matches Cary Palmer's AMD launcher (experimental AMD support)
+        run: python tests/test_plan_vram_amd.py
