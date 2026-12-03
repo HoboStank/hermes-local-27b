@@ -21,6 +21,10 @@ How it works
   * AMD Radeon cards (EXPERIMENTAL, not yet tested on a real AMD card): Kintsugi only, with Cary's AMD bundle
     (amd-v1.0). A "vram_plan" with engine "kintsugi-amd" is sized with the rules of that bundle's start-server.ps1:
     the whole window in VRAM, the card chosen as his launcher chooses it, the family's speed switches.
+  * Linux with an AMD Radeon card (EXPERIMENTAL, not yet run on a real Linux AMD PC): the same, with the Linux files of
+    that release and the rules of its start-server.sh (the card's architecture from the kernel's GPU topology, the VRAM
+    every program uses from sysfs, context checkpoints only when the locked-memory limit is unlimited). On Windows
+    nothing of this runs: every Linux branch below checks os.name or the card view's "os".
   * Idle handling is the engine's own: after `sleep_idle_seconds` without requests a server unloads its model and frees
     GPU memory; the next request reloads it automatically.
 
@@ -87,7 +91,8 @@ _VECTOR_FLAGS = ("--control-vector", "--cvec-mode")      # each takes one value
 _locks = {launch: threading.Lock() for launch, *_ in MODELS.values()}   # one per server (both entries share it)
 _last_ok: dict[str, float] = {name: 0.0 for name in MODELS}
 _ALIVE_CACHE_S = 5.0
-_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+_IS_WIN = os.name == "nt"
+_NO_WINDOW = 0x08000000 if _IS_WIN else 0
 
 
 # ── settings ────────────────────────────────────────────────────────────────
@@ -166,7 +171,13 @@ def _gpu_info() -> dict[str, Any]:
 
 
 def _ram_free_mib() -> int | None:
-    if os.name != "nt":
+    if not _IS_WIN:
+        try:            # Linux: MemAvailable, in KiB
+            for line in Path("/proc/meminfo").read_text().splitlines():
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
+        except (OSError, ValueError, IndexError):
+            pass
         return None
     import ctypes
 
@@ -309,18 +320,25 @@ def amd_build_info(bundle: Path) -> dict[str, str]:
     return out
 
 
-def amd_pick_card(devs: str, build: dict[str, str], device: str = "", user_vis: str = "") -> dict[str, Any]:
+def amd_pick_card(devs: str, build: dict[str, str], device: str = "", user_vis: str = "",
+                  archs: dict[int, str] | None = None) -> dict[str, Any]:
     """The card Cary's launcher would choose from the engine's device list (llama-server --list-devices + kintsugi-gpus):
     a discrete card this bundle has code for, the most VRAM in total, then the most free. Raises RuntimeError with his
-    messages when there is none."""
+    messages when there is none. archs (Linux): ROCm index -> gfx id from the kernel's GPU topology (amd_linux_archs),
+    used in place of the "Device N: ..., gfxNNNN" lines, as start-server.sh does."""
     targets = [t.lower() for t in (build.get("targets") or "").split(";") if t]
     family = build.get("family", "")
+    linux = archs is not None
     if re.search(r"failed to initialize ROCm|no ROCm-capable device", devs, re.I):
-        raise RuntimeError("Kintsugi: the engine found no usable AMD GPU. Update AMD Software: Adrenalin Edition to the "
-                           "newest version; the card must be a Radeon RX 7000 / 9000 or Radeon PRO W7000 / AI PRO card.")
-    arch: dict[int, str] = {}
+        raise RuntimeError(
+            "Kintsugi: the engine found no usable AMD GPU (the ROCm runtime saw none). Check that the amdgpu driver is "
+            "loaded and that you are in the render and video groups; the card must be a Radeon RX 7000 / 9000 or Radeon "
+            "PRO W7000 / AI PRO card." if linux else
+            "Kintsugi: the engine found no usable AMD GPU. Update AMD Software: Adrenalin Edition to the "
+            "newest version; the card must be a Radeon RX 7000 / 9000 or Radeon PRO W7000 / AI PRO card.")
+    arch: dict[int, str] = dict(archs or {})
     integ: set[int] = set()
-    for line in devs.splitlines():
+    for line in ([] if linux else devs.splitlines()):
         m = re.search(r"^\s*Device (\d+): .*?, (gfx[0-9a-f]+)", line, re.I)
         if m:
             arch[int(m.group(1))] = m.group(2)
@@ -346,8 +364,9 @@ def amd_pick_card(devs: str, build: dict[str, str], device: str = "", user_vis: 
         best = sorted(ok, key=lambda c: (-c["total"], -c["engine_free"]))[0] if ok else None
     if not best:
         if cards and not arch:
-            raise RuntimeError("Kintsugi: the engine lists GPUs but no GPU architecture could be read "
-                               "(bin\\kintsugi-gpus.exe is missing or failed). Run the installer again.")
+            raise RuntimeError("Kintsugi: the engine lists GPUs but no GPU architecture could be read " + (
+                "(the kernel's GPU topology, /sys/class/kfd, is missing or unreadable: is the amdgpu driver loaded?)."
+                if linux else "(bin\\kintsugi-gpus.exe is missing or failed). Run the installer again."))
         if cards:
             fams = {amd_family(c["arch"]) for c in cards}
             need = [f for f in ("rdna3", "rdna4") if f in fams and f != family]
@@ -386,8 +405,127 @@ def amd_gpu_view(card: dict[str, Any], used: int, vc: list[dict[str, Any]] | Non
     """The card as plan_vram_amd sees it: free = the smaller of the engine's figure and (total - Windows' use)."""
     mine = [v for v in (vc or []) if str(v.get("name", "")).lower() == card["name"].lower()]
     headless = vc is not None and bool(mine) and not any(int(v.get("res") or 0) > 0 for v in mine)
-    return {**card, "vendor": "amd", "used_windows": used, "free": min(card["engine_free"], card["total"] - used),
-            "display": not headless}
+    return {**card, "vendor": "amd", "os": "windows", "used_windows": used,
+            "free": min(card["engine_free"], card["total"] - used), "display": not headless}
+
+
+# ── AMD Radeon on Linux (EXPERIMENTAL: not yet run on a real Linux AMD PC) ───
+# Ported from start-server.sh of the same release's Linux tarballs (the same file in rdna3 and rdna4). The window rules
+# are those of Windows (plan_vram_amd); what differs is where the facts come from: the gfx id of each GPU from the
+# kernel driver's topology (/sys/class/kfd), the VRAM used by every program and the display from the card's sysfs
+# folder, and context checkpoints follow the locked-memory limit (Cary's issue #11, found by Lazm).
+# tests/test_plan_vram_amd_linux.py checks this against that launcher's own --dry-run.
+_SYSFS = Path("/sys")
+
+
+def amd_kfd_nodes(sysfs: Path | None = None) -> list[dict[str, Any]]:
+    """GPU nodes of the kernel topology in the order the ROCm runtime numbers them: [{"arch": "gfx1100" or None,
+    "render": <drm_render_minor> or None}, ...] (start-server.sh kfd_archs and kfd_drm: nodes with simd_count > 0)."""
+    root = (sysfs or _SYSFS) / "class" / "kfd" / "kfd" / "topology" / "nodes"
+    try:
+        dirs = sorted((d for d in root.iterdir() if d.name.isdigit()), key=lambda d: int(d.name))
+    except OSError:
+        return []
+    nodes = []
+    for d in dirs:
+        try:
+            props = dict(line.split(None, 1) for line in (d / "properties").read_text().splitlines() if " " in line.strip())
+            simd, v = int(props.get("simd_count", 0)), int(props.get("gfx_target_version", 0))
+        except (OSError, ValueError):
+            continue
+        if simd > 0:
+            nodes.append({"arch": "gfx%d%x%x" % (v // 10000, (v // 100) % 100, v % 100) if v > 0 else None,
+                          "render": props.get("drm_render_minor", "").strip() or None})
+    return nodes
+
+
+def amd_vmap(n: int, env: dict[str, str]) -> list[int] | None:
+    """With a GPU list of the user's own, the runtime numbers the listed GPUs 0, 1, ...: ROCm index -> topology index
+    (start-server.sh vmap_make: ROCR_VISIBLE_DEVICES first, then HIP / CUDA_VISIBLE_DEVICES / GPU_DEVICE_ORDINAL).
+    None when there is no list, or it is not plain numbers (then the numbers are taken as they are)."""
+    lst = list(range(n))
+    if env.get("ROCR_VISIBLE_DEVICES"):
+        parts = env["ROCR_VISIBLE_DEVICES"].replace(",", " ").split()
+        if not all(x.isdigit() for x in parts):
+            return None
+        lst = [int(x) for x in parts]
+    x = env.get("HIP_VISIBLE_DEVICES") or env.get("CUDA_VISIBLE_DEVICES") or env.get("GPU_DEVICE_ORDINAL")
+    if x:
+        parts = x.replace(",", " ").split()
+        if not all(i.isdigit() for i in parts):
+            return None
+        lst = [lst[int(i)] for i in parts if int(i) < len(lst)]
+    return lst or None
+
+
+def amd_linux_archs(nodes: list[dict[str, Any]], env: dict[str, str]) -> tuple[dict[int, str], list[int] | None]:
+    """ROCm index -> gfx id as the engine numbers the GPUs (renumbered by a GPU list of the user's own), and the map."""
+    archs = [nd["arch"] for nd in nodes if nd["arch"]]
+    vm = amd_vmap(len(archs), env) if any(env.get(v) for v in _AMD_USER_VIS) else None
+    if vm:
+        return {i: archs[p] for i, p in enumerate(vm) if p < len(archs)}, vm
+    return dict(enumerate(archs)), None
+
+
+def amd_linux_gpu_view(card: dict[str, Any], used: int | None, headless: bool) -> dict[str, Any]:
+    """The card as plan_vram_amd sees it on Linux: free = the smaller of the engine's figure and (total - the VRAM every
+    program uses, sysfs mem_info_vram_used); the desktop reserve only when a display is connected to the card."""
+    free = card["engine_free"]
+    if used is not None and card["total"] > 0 and card["total"] - used < free:
+        free = card["total"] - used
+    return {**card, "vendor": "amd", "os": "linux", "used_system": used, "free": free, "display": not headless}
+
+
+def amd_linux_view(card: dict[str, Any], phys: int, sysfs: Path | None = None) -> dict[str, Any]:
+    """Reads the card's sysfs folder (from the GPU node's drm_render_minor), as start-server.sh does."""
+    sysfs = sysfs or _SYSFS
+    nodes = amd_kfd_nodes(sysfs)
+    dev = None
+    if 0 <= phys < len(nodes) and nodes[phys]["render"]:
+        d = sysfs / "class" / "drm" / f"renderD{nodes[phys]['render']}" / "device"
+        if d.exists():
+            dev = d.resolve()
+    used, headless = None, True
+    if dev:
+        try:
+            used = int((dev / "mem_info_vram_used").read_text().strip()) // _MiB
+        except (OSError, ValueError):
+            pass
+        for st in dev.glob("drm/card*/card*-*/status"):
+            try:
+                if st.read_text().strip() == "connected":
+                    headless = False
+                    break
+            except OSError:
+                pass
+    return amd_linux_gpu_view(card, used, headless)
+
+
+def _memlock() -> str:
+    """The locked-memory limit this process (and so the server it starts) has: "unlimited", KiB, or "" if unreadable."""
+    try:
+        import resource
+        soft = resource.getrlimit(resource.RLIMIT_MEMLOCK)[0]
+        return "unlimited" if soft == resource.RLIM_INFINITY else str(soft // 1024)
+    except Exception:
+        return ""
+
+
+def _amd_checkpoints(args: list[str], env: dict[str, str]) -> str:
+    """Native Linux: context checkpoints stay on only when the locked-memory limit is unlimited (amd-rc3, #11); with a
+    limit, a checkpoint copy can stop the server in a long read. Your own LLAMA_ARG_CTX_CHECKPOINTS wins."""
+    ml = _memlock()
+    ml_txt = "unlimited" if ml == "unlimited" else f"{ml} KiB" if ml else "unknown"
+    mine = os.environ.get("LLAMA_ARG_CTX_CHECKPOINTS") or env.get("LLAMA_ARG_CTX_CHECKPOINTS")
+    if mine:
+        return f"checkpoints: LLAMA_ARG_CTX_CHECKPOINTS={mine} (your setting; locked-memory limit {ml_txt})"
+    if any(a in ("-ctxcp", "--ctx-checkpoints", "--swa-checkpoints") for a in args):
+        return f"checkpoints: as set in the launch file (locked-memory limit {ml_txt})"
+    if ml == "unlimited":
+        return "checkpoints on (locked-memory limit unlimited)"
+    env["LLAMA_ARG_CTX_CHECKPOINTS"] = "0"
+    return (f"checkpoints OFF: the locked-memory limit of Hermes is {ml_txt} (ulimit -l), so an edited conversation is "
+            f"read again from the start; to turn them on, raise it to unlimited (docs/OTHER-GPUS.md, Linux) and restart")
 
 
 def _amd_gpu_info(s: dict[str, Any]) -> dict[str, Any]:
@@ -398,6 +536,19 @@ def _amd_gpu_info(s: dict[str, Any]) -> dict[str, Any]:
     env = dict(os.environ)
     env.update({k: str(v) for k, v in (s.get("env") or {}).items() if k.endswith("_TENSILE_LIBPATH")})
     env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+    if not _IS_WIN:         # Linux: the engine and the ROCm runtime are in bin/
+        env["LD_LIBRARY_PATH"] = str(bin_dir) + (os.pathsep + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+        try:
+            devs = subprocess.run([str(exe), "--list-devices"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, errors="replace", timeout=60, env=env, cwd=str(bin_dir)).stdout
+        except Exception as e:
+            devs = str(e)
+        user_vis = " ".join(f"{v}={os.environ[v]}" for v in _AMD_USER_VIS if os.environ.get(v))
+        archs, vm = amd_linux_archs(amd_kfd_nodes(), dict(os.environ))
+        card = amd_pick_card(devs, amd_build_info(bin_dir.parent), str(s["vram_plan"].get("device") or ""), user_vis,
+                             archs=archs)
+        idx = int(card["dev"][4:])
+        return amd_linux_view(card, vm[idx] if vm and idx < len(vm) else idx)
     devs = []
     for cmd in ([str(exe), "--list-devices"], [str(bin_dir / "kintsugi-gpus.exe")]):
         try:
@@ -521,12 +672,17 @@ def _apply_vram_plan_amd(s: dict[str, Any], gpu: dict[str, Any]) -> dict[str, An
     for k, v in (("GGML_CUDA_POOL_RESERVE_MIB", "96"), ("GGML_ESCHA_PREFILL", "recon")):
         if not os.environ.get(k):
             env.setdefault(k, v)
-    note = (f"vram plan: kintsugi-amd (EXPERIMENTAL) on {gpu['dev']} {gpu['name']} ({gpu['arch']}, {gpu['family']}), "
-            f"{gpu['total']} MiB, {gpu['free']} free (engine {gpu['engine_free']}, Windows use {gpu['used_windows']}): "
+    linux = gpu.get("os") == "linux"
+    ckpt = _amd_checkpoints(a, env) if linux else ""
+    use = (f"all programs {gpu['used_system'] if gpu.get('used_system') is not None else '?'}" if linux
+           else f"Windows use {gpu['used_windows']}")
+    note = (f"vram plan: kintsugi-amd (EXPERIMENTAL{', Linux' if linux else ''}) on {gpu['dev']} {gpu['name']} "
+            f"({gpu['arch']}, {gpu['family']}), "
+            f"{gpu['total']} MiB, {gpu['free']} free (engine {gpu['engine_free']}, {use}): "
             f"window {p['ctx']} {p['kv']}, all in VRAM (fits {p['fit_ctx']}), vision on {p['vision'].upper()}, "
             f"fixed {p['fixed']} MiB, margin {p['margin']} MiB, draft {draft}; tune {tune_txt}"
             + (f"; HIP_VISIBLE_DEVICES={gpu['hip_visible']}" if gpu.get("hip_visible") is not None else "")
-            + (f"; {p['note']}" if p["note"] else ""))
+            + (f"; {p['note']}" if p["note"] else "") + (f"; {ckpt}" if ckpt else ""))
     if s["vram_plan"].get("ctx") and p["fit_ctx"] < int(s["vram_plan"]["ctx"]):
         note += (f"; WARNING the window is smaller than Hermes expects ({s['vram_plan']['ctx']}): close other programs "
                  f"that use the card")
@@ -585,6 +741,11 @@ def _health(host: str, port: int, timeout: float = 2.0) -> int | None:
 
 
 def _is_llama_server(pid: int) -> bool:
+    if not _IS_WIN:         # Linux: the process name the kernel keeps
+        try:
+            return Path(f"/proc/{pid}/comm").read_text().strip() == "llama-server"
+        except OSError:
+            return False
     try:
         out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True,
                              text=True, timeout=10, creationflags=_NO_WINDOW).stdout.lower()
@@ -593,7 +754,44 @@ def _is_llama_server(pid: int) -> bool:
         return False
 
 
+def _listening_pid_linux(port: int, proc: Path = Path("/proc")) -> int | None:
+    """The process listening on a TCP port: its socket in /proc/net/tcp(6) (state 0A = LISTEN), then the process that
+    holds that socket (/proc/<pid>/fd). Only this user's processes can be read, which is all we stop."""
+    inodes = set()
+    for name in ("tcp", "tcp6"):
+        try:
+            lines = (proc / "net" / name).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for line in lines:
+            f = line.split()
+            try:
+                if len(f) > 9 and f[3] == "0A" and int(f[1].rsplit(":", 1)[1], 16) == port:
+                    inodes.add(f"socket:[{f[9]}]")
+            except ValueError:
+                pass
+    if not inodes:
+        return None
+    try:
+        pids = [d for d in proc.iterdir() if d.name.isdigit()]
+    except OSError:
+        return None
+    for d in pids:
+        try:
+            for fd in (d / "fd").iterdir():
+                try:
+                    if os.readlink(fd) in inodes:
+                        return int(d.name)
+                except OSError:
+                    pass
+        except OSError:
+            pass
+    return None
+
+
 def _listening_pid(port: int) -> int | None:
+    if not _IS_WIN:
+        return _listening_pid_linux(port)
     try:
         out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=15,
                              creationflags=_NO_WINDOW).stdout
@@ -664,6 +862,8 @@ def _spawn(s: dict[str, Any]) -> subprocess.Popen:
     env = dict(os.environ)
     env.update({k: str(v) for k, v in (s.get("env") or {}).items()})
     env["PATH"] = str(Path(exe).parent) + os.pathsep + env.get("PATH", "")
+    if not _IS_WIN:         # Linux: the engine's libraries (and the ROCm runtime of Cary's AMD bundle) are beside it
+        env["LD_LIBRARY_PATH"] = str(Path(exe).parent) + (os.pathsep + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
     log_path = Path(s.get("log_file") or ROOT / "logs" / f"{s.get('name')}-server.log")
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = open(log_path, "a", encoding="utf-8", errors="replace")
@@ -677,6 +877,8 @@ def _spawn(s: dict[str, Any]) -> subprocess.Popen:
         flags = _NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP | 0x01000000  # BREAKAWAY_FROM_JOB
     kw = dict(cwd=str(Path(exe).parent), env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
               close_fds=True)
+    if not _IS_WIN:
+        kw["start_new_session"] = True      # Linux: its own session (setsid), so it outlives the Hermes process
     try:
         proc = subprocess.Popen(cmd, creationflags=flags, **kw)
     except OSError:

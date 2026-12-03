@@ -8,11 +8,11 @@ branch) into %USERPROFILE%\hermes-local-27b\installer and runs install\install.p
 downloading anything big). Nothing outside that folder and the Hermes profile it creates is changed.
 
 A pinned copy of this line (for docs that should not change under their readers) uses the same tag in the address:
-    irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.1.0/setup.ps1 | iex
+    irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.2.0/setup.ps1 | iex
 Testing a branch: $env:HL27B_REF = 'branch-name' first.  Releasing: set $release to the new tag, commit, then tag.
 #>
 $ErrorActionPreference = 'Stop'
-$release = 'v1.1.0'
+$release = 'v1.2.0'
 $branch = if ($env:HL27B_REF) { $env:HL27B_REF } elseif ($env:HL27B_BRANCH) { $env:HL27B_BRANCH } else { $release }
 $root = Join-Path $env:USERPROFILE 'hermes-local-27b'
 $dir = Join-Path $root 'installer'
