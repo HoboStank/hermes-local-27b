@@ -57,7 +57,7 @@ All four have the full **262,144-token context** and **image input**. The **unce
 3. Type `y` when it shows the download size, then wait (about 23 GB, so it can take a while).
 4. In Hermes: pick the **`local-27b`** profile > **New session** > choose **Mirai (local)** or **Kintsugi (local)**, or their **(local, uncensored)** entries.
 
-The line installs the latest release (now **v1.2.0**), not work in progress. To pin that exact version, for example in your own docs: `irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.2.0/setup.ps1 | iex` (Linux: the same address with `setup.sh`, piped to `bash`)
+The line installs the latest release (now **v1.2.1**), not work in progress. To pin that exact version, for example in your own docs: `irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.2.1/setup.ps1 | iex` (Linux: the same address with `setup.sh`, piped to `bash`)
 
 Rather not paste a command? Download this repo (green **Code** button > **Download ZIP**), unzip it and double-click
 [`install/Install.cmd`](install/Install.cmd). Same installer.

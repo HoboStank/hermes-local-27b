@@ -674,11 +674,11 @@ def _apply_vram_plan_amd(s: dict[str, Any], gpu: dict[str, Any]) -> dict[str, An
             env.setdefault(k, v)
     linux = gpu.get("os") == "linux"
     ckpt = _amd_checkpoints(a, env) if linux else ""
-    use = (f"all programs {gpu['used_system'] if gpu.get('used_system') is not None else '?'}" if linux
+    use = (f"all programs use {gpu['used_system'] if gpu.get('used_system') is not None else '?'}" if linux
            else f"Windows use {gpu['used_windows']}")
     note = (f"vram plan: kintsugi-amd (EXPERIMENTAL{', Linux' if linux else ''}) on {gpu['dev']} {gpu['name']} "
             f"({gpu['arch']}, {gpu['family']}), "
-            f"{gpu['total']} MiB, {gpu['free']} free (engine {gpu['engine_free']}, {use}): "
+            f"{gpu['total']} MiB, {gpu['free']} free (engine free {gpu['engine_free']}, {use}): "
             f"window {p['ctx']} {p['kv']}, all in VRAM (fits {p['fit_ctx']}), vision on {p['vision'].upper()}, "
             f"fixed {p['fixed']} MiB, margin {p['margin']} MiB, draft {draft}; tune {tune_txt}"
             + (f"; HIP_VISIBLE_DEVICES={gpu['hip_visible']}" if gpu.get("hip_visible") is not None else "")
@@ -807,26 +807,82 @@ def _listening_pid(port: int) -> int | None:
     return None
 
 
-def _stop_server(s: dict[str, Any]) -> None:
-    """Stop this model's llama-server (ours only), and wait until its port is free."""
-    host, port = s.get("host", "127.0.0.1"), int(s["port"])
-    if _health(host, port) is None:
-        return
-    candidates = []
+_STOP_GRACE_S = 10      # Linux: seconds a stopped server gets to exit by itself before it is killed
+
+
+def _gone(pid: int, proc: Path = Path("/proc")) -> bool:
+    """Linux: True once the process has exited. An exited process not yet collected (a zombie) holds no VRAM and
+    counts as gone; when this Hermes process started it, it is collected here so it leaves the process list."""
     try:
-        candidates.append(int(_pid_file(s).read_text(encoding="utf-8").strip()))
-    except Exception:
+        os.waitpid(pid, os.WNOHANG)
+    except (ChildProcessError, OSError, AttributeError):
         pass
+    try:
+        stat = (proc / str(pid) / "stat").read_text()
+    except OSError:
+        return True
+    return stat.rsplit(")", 1)[-1].split()[0] in ("Z", "X")
+
+
+def _wait_gone(pids: list[int], seconds: float) -> bool:
+    deadline = time.monotonic() + seconds
+    while True:
+        if all(_gone(p) for p in pids):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.25)
+
+
+def _ours_linux(pid: int, port: int, proc: Path = Path("/proc")) -> bool:
+    """Linux: a llama-server started for this port (its command line has --port <port>), even after it closed the
+    port. Used to find a server that hangs while shutting down, which no longer answers on its port."""
+    try:
+        if (proc / str(pid) / "comm").read_text().strip() != "llama-server":
+            return False
+        args = (proc / str(pid) / "cmdline").read_bytes().split(b"\0")
+    except OSError:
+        return False
+    return any(a == b"--port" and b == str(port).encode() for a, b in zip(args, args[1:]))
+
+
+def _stop_server(s: dict[str, Any]) -> None:
+    """Stop this model's llama-server (ours only), and wait until its port is free (on Linux: until it has exited)."""
+    host, port = s.get("host", "127.0.0.1"), int(s["port"])
+    try:
+        pid_file = int(_pid_file(s).read_text(encoding="utf-8").strip())
+    except Exception:
+        pid_file = None
+    if _health(host, port) is None:
+        # Nothing answers. On Linux a server can still be there, hanging in the ROCm shutdown with its VRAM: stop it.
+        if _IS_WIN or pid_file is None or not _ours_linux(pid_file, port) or _gone(pid_file):
+            return
+    candidates = [pid_file] if pid_file is not None else []
     lp = _listening_pid(port)
     if lp:
         candidates.append(lp)
-    for pid in dict.fromkeys(candidates):
-        if _is_llama_server(pid):
-            logger.info("stopping %s server pid=%s to free the GPU", s.get("name"), pid)
-            try:
-                os.kill(pid, signal.SIGTERM)
-            except OSError:
-                pass
+    ours = [pid for pid in dict.fromkeys(candidates) if _is_llama_server(pid)]
+    for pid in ours:
+        logger.info("stopping %s server pid=%s to free the GPU", s.get("name"), pid)
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    if not _IS_WIN and ours:
+        # SIGTERM only asks. On AMD, llama-server can hang in the ROCm shutdown after it closed its port, still holding
+        # its VRAM, so the next server would start on a fuller card (found by Lazm on an RX 7900 XTX). Wait for the
+        # process itself, then force it, as Cary's stop.sh does. (On Windows, os.kill already ends it at once.)
+        if not _wait_gone(ours, _STOP_GRACE_S):
+            for pid in ours:
+                if not _gone(pid) and _is_llama_server(pid):
+                    logger.warning("%s server pid=%s still running %s s after SIGTERM: killing it", s.get("name"),
+                                   pid, _STOP_GRACE_S)
+                    try:
+                        os.kill(pid, getattr(signal, "SIGKILL", 9))
+                    except OSError:
+                        pass
+            if not _wait_gone(ours, 10):
+                logger.warning("%s server did not exit after SIGKILL; its VRAM may still be in use", s.get("name"))
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and _health(host, port, timeout=1.0) is not None:
         time.sleep(0.5)
@@ -925,6 +981,7 @@ def ensure_running(provider: str) -> None:
             if not fresh:
                 lock_file.write_text(str(os.getpid()), encoding="utf-8")
                 try:
+                    _stop_server(s)     # Linux: a server of this model still hanging in its shutdown (no-op otherwise)
                     for other in dict.fromkeys(m[0] for m in MODELS.values()):
                         if other != launch:
                             try:

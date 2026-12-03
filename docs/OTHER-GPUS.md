@@ -151,8 +151,9 @@ I'll add every result here, with credit.
 ## Linux with an AMD card (EXPERIMENTAL)
 
 > [!WARNING]
-> **Experimental: not yet run on a real Linux AMD PC.** Everything below was checked in a Linux container without an
-> AMD card (see "What was checked"). If you run Linux on one of these cards, please try it and send a report.
+> **Experimental.** The plugin's code has run on one real Linux AMD PC (Lazm's RX 7900 XTX, see
+> [First run on a real card](#first-run-on-a-real-card)), but the one-line installer below has not yet. If you run
+> Linux on one of these cards, please try it and send a report.
 
 **Kintsugi only**, on **native Linux x86_64** (not WSL2, not a virtual machine: the ROCm runtime in Cary's bundle needs
 the real card), with the same cards as on Windows (the table above) and Cary Palmer's amd-v1.0 **Linux** bundles
@@ -176,6 +177,16 @@ It picks the bundle from your card's family (the kernel's GPU list), checks it a
 launcher checks glibc, the driver, your groups and the card, and stops with a plain message if something is missing.
 After the download it runs again for the chat window, then sets up "Kintsugi (local)" and "Kintsugi (local,
 uncensored)" in the profile `local-27b`, like on Windows.
+
+**For more speed, run Cary's self-test once.** It tries the engine's speed settings on your card and writes the
+fastest to `autotune.txt` in the bundle folder; the plugin uses that file from the next start. On Lazm's RX 7900 XTX,
+tuned settings took decode from about 40 to about 70 tokens/s. Close Kintsugi first (it uses the card), then:
+
+```bash
+pkill -x llama-server
+cd ~/hermes-local-27b/kintsugi/amd-rdna3/Kintsugi-27B   # amd-rdna4 on an RX 9000 card
+./selftest.sh
+```
 
 ### Context checkpoints and `ulimit -l` (read this once)
 
@@ -228,8 +239,23 @@ Checked in an Ubuntu 24.04 container on Windows (Docker), with Hermes 0.23.6 and
   the other with the vector.
 - **The report script** runs, and its report has no user name, computer name or folder path in it.
 
-Not checked: anything on a real AMD card (the speed, the window that really fits, ROCm on your distribution, the
-desktop app on Linux). That's what your report is for.
+### First run on a real card
+
+Lazm ran the plugin's Linux code on his RX 7900 XTX (Omarchy, plus the Ryzen's built-in GPU) with Cary's amd-v1.0
+RDNA3 bundle ([#6](https://github.com/HoboStank/hermes-local-27b/issues/6)). He called the plugin's functions
+directly and started the server with its launch settings; he did not run the installer or Hermes. What he found:
+
+- **Card and sizing:** the plugin picked the RX 7900 XTX and left out the built-in GPU, and its plan matched Cary's
+  `start-server.sh --dry-run` exactly (229,376 tokens, q8_0).
+- **The uncensored entry:** the vector with `--cvec-mode project` works on AMD: 6 of 6 refusals answered, no speed cost.
+- **Images and long chats:** vision on the card works, and recall passed at 69,058 and 127,419 tokens.
+- **Speed:** about 40 tokens/s with the default settings, about 70 tuned (see the self-test above).
+- **A bug, fixed in v1.2.1:** when the plugin stopped the server (switching between the plain and uncensored entry,
+  or to the other model), llama-server could hang in the ROCm shutdown and keep its VRAM. The plugin now waits for it
+  to exit and kills it after 10 seconds, as Cary's `stop.sh` does.
+
+Not checked yet: the one-line installer and the Hermes app on a real AMD PC, and RDNA4 on Linux. That's what your
+report is for.
 
 ### Send a report (Linux)
 

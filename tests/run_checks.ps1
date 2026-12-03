@@ -27,7 +27,7 @@ try {
         if ($bad -or $cr) { $fails += "$f (bash$(if ($cr) { ', CRLF line endings' }))" }
         "bash   $f : syntax $(if ($bad) { 'ERRORS' } else { 'ok' }), line endings $(if ($cr) { 'CRLF (bad)' } else { 'LF' })"
     }
-    python -m py_compile plugin/local-27b/__init__.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py tests/test_variants.py tests/test_plan_vram_amd.py tests/test_plan_vram_amd_linux.py tests/amd_dryrun_linux.py
+    python -m py_compile plugin/local-27b/__init__.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py tests/test_variants.py tests/test_plan_vram_amd.py tests/test_plan_vram_amd_linux.py tests/amd_dryrun_linux.py tests/stop_test_linux.py
     if ($LASTEXITCODE) { $fails += 'python compile' } else { 'python compiles' }
     python -c "import json,glob; [json.load(open(f, encoding='utf-8')) for f in glob.glob('config/*.json')]; print('config JSON valid')"
     if ($LASTEXITCODE) { $fails += 'config JSON' }
