@@ -1,11 +1,16 @@
-"""Local 27B models for Hermes — a model-provider plugin that runs uncensored Qwen3.8-27B builds on this PC on demand.
+"""Local 27B models for Hermes — a model-provider plugin that runs Qwen3.8-27B builds on this PC on demand.
 
-Two entries in the Hermes model picker (both uncensored with alesha-pro's refusal-direction vector, both with vision
-and a 262,144-token context):
-  * "Mirai (local)"     provider mirai-local     model mirai-uncensored-vision     engine: Cary Palmer's mirai-s-ada (built here)
-  * "Kintsugi (local)"  provider kintsugi-local  model kintsugi-uncensored-vision  engine: Cary Palmer's Kintsugi-27B bundle
+Four entries in the Hermes model picker, all with vision and a 262,144-token context. The plain entries run the model
+as published; the "uncensored" entries add alesha-pro's refusal-direction vector (--control-vector, --cvec-mode project):
+  * "Mirai (local)"                 provider mirai-plain     model mirai-vision                engine: Cary Palmer's mirai-s-ada
+  * "Mirai (local, uncensored)"     provider mirai-local     model mirai-uncensored-vision
+  * "Kintsugi (local)"              provider kintsugi-plain  model kintsugi-vision             engine: Cary Palmer's Kintsugi-27B
+  * "Kintsugi (local, uncensored)"  provider kintsugi-local  model kintsugi-uncensored-vision
+(The uncensored entries keep the provider names of plugin 2.x, so existing sessions keep what they had.)
 
 How it works
+  * Both entries of a model share one launch file and one server port. The launch file lists the vector; the plain
+    entry starts the server without it. Switching between the two entries of one model restarts its server (15-60 s).
   * Before every request Hermes builds for one of these providers, the plugin makes sure that model's server is
     running (started hidden, no window, from <name>-launch.json) and waits until it answers.
   * Only one of the two may be on the GPU (each needs ~20 GB of the 32 GB card): starting one first stops the other
@@ -59,15 +64,22 @@ def _find_root() -> Path:
 ROOT = _find_root()
 STATE = ROOT / "state"
 
-# provider name -> (launch file, display name, picker description)
-MODELS: dict[str, tuple[str, str, str]] = {
-    "mirai-local": ("mirai-launch.json", "Mirai (local)",
-                    "Mirai S 27B on this PC: uncensored, vision, 262K context. Starts on first message."),
-    "kintsugi-local": ("kintsugi-launch.json", "Kintsugi (local)",
-                       "Kintsugi 27B on this PC: uncensored, vision, 262K context. Starts on first message."),
+# provider name -> (launch file, display name, picker description, uncensored). Picker order: plain first.
+MODELS: dict[str, tuple[str, str, str, bool]] = {
+    "mirai-plain": ("mirai-launch.json", "Mirai (local)",
+                    "Mirai S 27B on this PC: vision, 262K context. Starts on first message.", False),
+    "mirai-local": ("mirai-launch.json", "Mirai (local, uncensored)",
+                    "Mirai S 27B on this PC with alesha-pro's refusal vector: vision, 262K context. "
+                    "Starts on first message.", True),
+    "kintsugi-plain": ("kintsugi-launch.json", "Kintsugi (local)",
+                       "Kintsugi 27B on this PC: vision, 262K context. Starts on first message.", False),
+    "kintsugi-local": ("kintsugi-launch.json", "Kintsugi (local, uncensored)",
+                       "Kintsugi 27B on this PC with alesha-pro's refusal vector: vision, 262K context. "
+                       "Starts on first message.", True),
 }
+_VECTOR_FLAGS = ("--control-vector", "--cvec-mode")      # each takes one value
 
-_locks = {name: threading.Lock() for name in MODELS}
+_locks = {launch: threading.Lock() for launch, *_ in MODELS.values()}   # one per server (both entries share it)
 _last_ok: dict[str, float] = {name: 0.0 for name in MODELS}
 _ALIVE_CACHE_S = 5.0
 _NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -85,9 +97,30 @@ def _expand(value: Any) -> Any:
     return value
 
 
-def _settings(provider: str) -> dict[str, Any]:
-    with open(ROOT / MODELS[provider][0], encoding="utf-8") as f:
+def _load(launch: str) -> dict[str, Any]:
+    with open(ROOT / launch, encoding="utf-8") as f:
         return _expand(json.load(f))
+
+
+def _variant(s: dict[str, Any], uncensored: bool) -> dict[str, Any]:
+    """The launch settings for one picker entry: as listed (uncensored), or without the vector and its mode (plain)."""
+    s = {**s, "_variant": "uncensored" if uncensored else "plain"}
+    if not uncensored:
+        args, out, i = list(s.get("args") or []), [], 0
+        while i < len(args):
+            if args[i] in _VECTOR_FLAGS:
+                i += 2
+                continue
+            out.append(args[i]); i += 1
+        s["args"] = out
+        if "model_alias" in s:
+            s["model_alias"] = s["model_alias"].replace("uncensored-", "")
+    return s
+
+
+def _settings(provider: str) -> dict[str, Any]:
+    launch, _, _, uncensored = MODELS[provider]
+    return _variant(_load(launch), uncensored)
 
 
 def _ctx(s: dict[str, Any]) -> int:
@@ -229,8 +262,9 @@ def _peek(provider: str) -> dict[str, Any]:
     try:
         return _settings(provider)
     except Exception:
-        return {"port": 18093 if provider == "mirai-local" else 18094,
-                "model_alias": "mirai-uncensored-vision" if provider == "mirai-local" else "kintsugi-uncensored-vision"}
+        engine, uncensored = provider.split("-")[0], MODELS[provider][3]
+        return {"port": 18093 if engine == "mirai" else 18094,
+                "model_alias": f"{engine}-{'uncensored-' if uncensored else ''}vision"}
 
 
 def _api_key(s: dict[str, Any]) -> str:
@@ -244,6 +278,18 @@ def _api_key(s: dict[str, Any]) -> str:
 
 def _pid_file(s: dict[str, Any]) -> Path:
     return STATE / f"{s.get('name', 'server')}.pid"
+
+
+def _variant_file(s: dict[str, Any]) -> Path:
+    return STATE / f"{s.get('name', 'server')}.variant"
+
+
+def _running_variant(s: dict[str, Any]) -> str:
+    """Which entry the running server was started for. No file = started by plugin 2.x, which always had the vector."""
+    try:
+        return _variant_file(s).read_text(encoding="utf-8").strip() or "uncensored"
+    except Exception:
+        return "uncensored"
 
 
 # ── processes ───────────────────────────────────────────────────────────────
@@ -358,42 +404,57 @@ def _spawn(s: dict[str, Any]) -> subprocess.Popen:
         proc = subprocess.Popen(cmd, creationflags=flags & ~0x01000000, **kw)   # job forbids breakaway
     STATE.mkdir(parents=True, exist_ok=True)
     _pid_file(s).write_text(str(proc.pid), encoding="utf-8")
-    logger.info("%s server started pid=%s port=%s", s.get("name"), proc.pid, port)
+    _variant_file(s).write_text(s.get("_variant", "uncensored"), encoding="utf-8")
+    logger.info("%s server started pid=%s port=%s (%s)", s.get("name"), proc.pid, port, s.get("_variant"))
     return proc
 
 
 def ensure_running(provider: str) -> None:
-    """Start this provider's server if needed (stopping the other local model first); return when it answers."""
+    """Start this provider's server if needed (stopping the other local model first, or restarting this model's
+    server when it runs for the other entry, plain vs uncensored); return when it answers."""
     if time.monotonic() - _last_ok[provider] < _ALIVE_CACHE_S:
         return
+    launch = MODELS[provider][0]
     s = _settings(provider)
     host, port = s.get("host", "127.0.0.1"), int(s["port"])
     timeout_s = float(s.get("startup_timeout_s", 300))
-    if _health(host, port) == 200:
+    if _health(host, port) == 200 and _running_variant(s) == s["_variant"]:
         _last_ok[provider] = time.monotonic()
         return
-    with _locks[provider]:
+    with _locks[launch]:
         status = _health(host, port)
+        if status is not None and _running_variant(s) != s["_variant"]:
+            logger.info("%s server runs %s, %s wanted: restarting it", s.get("name"), _running_variant(s), s["_variant"])
+            for p, m in MODELS.items():
+                if m[0] == launch:
+                    _last_ok[p] = 0.0
+            _stop_server(s)
+            status = _health(host, port)
         if status is None:
             lock_file = STATE / f"{s.get('name')}-start.lock"
             STATE.mkdir(parents=True, exist_ok=True)
             fresh = lock_file.exists() and time.time() - lock_file.stat().st_mtime < timeout_s
             if fresh:            # another Hermes process (CLI, desktop backend) is starting it
                 _wait_ready(s, timeout_s, None)
-            else:
+                if _running_variant(s) != s["_variant"]:      # it was starting the other entry: start ours
+                    _stop_server(s)
+                    fresh = False
+            if not fresh:
                 lock_file.write_text(str(os.getpid()), encoding="utf-8")
                 try:
-                    for other in MODELS:
-                        if other != provider:
+                    for other in dict.fromkeys(m[0] for m in MODELS.values()):
+                        if other != launch:
                             try:
-                                _stop_server(_settings(other))
+                                _stop_server(_load(other))
                             except Exception as e:  # a missing launch file must not block this model
                                 logger.warning("could not stop %s: %s", other, e)
-                            _last_ok[other] = 0.0
+                    for p in MODELS:
+                        if p != provider:
+                            _last_ok[p] = 0.0
                     _wait_ready(s, timeout_s, _spawn(_apply_vram_plan(s)))
                 finally:
                     lock_file.unlink(missing_ok=True)
-        elif status != 200:
+        elif status != 200:      # loading (503), for this entry (checked above)
             _wait_ready(s, timeout_s, None)
         _last_ok[provider] = time.monotonic()
 
@@ -423,12 +484,12 @@ class LocalModelProfile(ProviderProfile):
         return extra_body, {"reasoning_effort": effort}
 
 
-for _name, (_launch, _display, _desc) in (MODELS.items() if register_provider else ()):
+for _name, (_launch, _display, _desc, _unc) in (MODELS.items() if register_provider else ()):
     _s = _peek(_name)
     _model = _s["model_alias"]
     register_provider(LocalModelProfile(
         name=_name,
-        aliases=(_name.split("-")[0],),
+        aliases=(_name.split("-")[0],) if _unc else (),     # "mirai" / "kintsugi" keep meaning what they did in 2.x
         display_name=_display,
         description=_desc,
         env_vars=("MIRAI_LOCAL_API_KEY",),

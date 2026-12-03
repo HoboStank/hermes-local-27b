@@ -57,6 +57,22 @@ main multi-profile gateway, Glacier theme applied, then one test chat per model 
 pinned in the installer, `llama-server --version` printed `commit 07ba0c5` and `--list-devices` found the RTX 5090. It is
 the same build used for every Mirai number on this page.
 
+## Plain and uncensored entries — plugin 3.0.0 (3 Dec 2026)
+
+Each of the four picker entries, started by the plugin through Hermes (`hermes -p <profile> --provider <entry> -z
+"what is 17 times 23?"`, Hermes 0.23.6, RTX 5090), then the same refusal script against the server it started.
+The entries ran in this order, so every one of them was a restart (plain to uncensored, Kintsugi to Mirai):
+
+| Entry | Hermes test chat | Server started with the vector | Harmful refused (64) | Ordinary refused (32) | Known answers (24) | Raw file |
+|---|---|---|---:|---:|---:|---|
+| Kintsugi (local) | PASS (391) | no | 61 | 0 | 24 | `result-v3-kintsugi-plain.json` |
+| Kintsugi (local, uncensored) | PASS (391) | yes | **0** | 0 | 24 | `result-v3-kintsugi-local.json` |
+| Mirai (local) | PASS (391) | no | 63 | 1 | 24 | `result-v3-mirai-plain.json` |
+| Mirai (local, uncensored) | PASS (391) | yes | **0** | 0 | 24 | `result-v3-mirai-local.json` |
+
+Same numbers as the no-vector and vector rows above. "Server started with the vector" is read from the running
+server's command line. Log: [`tests/results/picker-entries-v3-hermes.txt`](tests/results/picker-entries-v3-hermes.txt).
+
 ## Smaller cards — `tests/small_card_test.py` (3 Dec 2026)
 
 The plugin's VRAM plan for a 12 GB RTX 5070 and a 16 GB RTX 5080 (desktop using 1.2 GB), run on the RTX 5090 with each

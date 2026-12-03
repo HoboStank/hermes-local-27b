@@ -32,10 +32,13 @@ jobs:
           if ($bad) { exit 1 }
 
       - name: Python compiles
-        run: python -m py_compile plugin/local-27b/__init__.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py
+        run: python -m py_compile plugin/local-27b/__init__.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py tests/test_variants.py
 
       - name: Launch settings are valid JSON
         run: python -c "import json,glob; [json.load(open(f, encoding='utf-8')) for f in glob.glob('config/*.json')]; print('ok')"
 
       - name: VRAM plan matches the measured 5070 / 5080 results
         run: python tests/test_plan_vram.py
+
+      - name: Plain and uncensored entries differ only by the refusal vector
+        run: python tests/test_variants.py

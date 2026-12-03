@@ -3,16 +3,21 @@ One-line setup for hermes-local-27b. Paste this into PowerShell (Start menu > ty
 
     irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/main/setup.ps1 | iex
 
-It checks for the Hermes desktop app, downloads this repo into %USERPROFILE%\hermes-local-27b\installer and runs
-install\install.ps1 from it (which asks before downloading anything big). Nothing outside that folder and the
-Hermes profile it creates is changed.
+It checks for the Hermes desktop app, downloads this repo AT A FIXED RELEASE ($release below, not the moving main
+branch) into %USERPROFILE%\hermes-local-27b\installer and runs install\install.ps1 from it (which asks before
+downloading anything big). Nothing outside that folder and the Hermes profile it creates is changed.
+
+A pinned copy of this line (for docs that should not change under their readers) uses the same tag in the address:
+    irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.0.0/setup.ps1 | iex
+Testing a branch: $env:HL27B_REF = 'branch-name' first.  Releasing: set $release to the new tag, commit, then tag.
 #>
 $ErrorActionPreference = 'Stop'
-$branch = if ($env:HL27B_BRANCH) { $env:HL27B_BRANCH } else { 'main' }
+$release = 'v1.0.0'
+$branch = if ($env:HL27B_REF) { $env:HL27B_REF } elseif ($env:HL27B_BRANCH) { $env:HL27B_BRANCH } else { $release }
 $root = Join-Path $env:USERPROFILE 'hermes-local-27b'
 $dir = Join-Path $root 'installer'
 Write-Host ''
-Write-Host '  hermes-local-27b setup: Mirai + Kintsugi, uncensored 27B models with vision, inside Hermes' -ForegroundColor Cyan
+Write-Host '  hermes-local-27b setup: Mirai + Kintsugi, 27B models with vision, plain and uncensored, inside Hermes' -ForegroundColor Cyan
 Write-Host ''
 
 if (-not (Get-Command hermes -ErrorAction SilentlyContinue)) {
@@ -30,7 +35,8 @@ if (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
 New-Item -ItemType Directory -Force $root | Out-Null
 $zip = Join-Path $root 'installer.zip'
 Write-Host "  Downloading the installer ($branch)..."
-& curl.exe -L --fail -s -S -o $zip "https://github.com/HoboStank/hermes-local-27b/archive/refs/heads/$branch.zip"
+# archive/<ref>.zip serves a tag or a branch
+& curl.exe -L --fail -s -S -o $zip "https://github.com/HoboStank/hermes-local-27b/archive/$branch.zip"
 if ($LASTEXITCODE -ne 0) { Write-Host '  Download failed. Check the internet connection and try again.' -ForegroundColor Red; return }
 $tmp = Join-Path $root ('installer-' + (Get-Date -Format 'yyyyMMddHHmmss'))
 New-Item -ItemType Directory -Force $tmp | Out-Null

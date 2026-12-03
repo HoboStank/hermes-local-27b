@@ -31,14 +31,14 @@
 
 <br>
 
-Two **uncensored, vision-capable Qwen3.8-27B models**, running on your own GPU and picked from the normal model picker in the [Hermes](https://github.com/NousResearch/hermes-agent) desktop app:
+Two **vision-capable Qwen3.8-27B models**, running on your own GPU and picked from the normal model picker in the [Hermes](https://github.com/NousResearch/hermes-agent) desktop app, each **as published or uncensored**:
 
 | In the picker | Model | Engine |
 |---|---|---|
-| **Mirai (local)** | [Mirai S 27B](https://huggingface.co/trymirai/Qwen3.8-27B-S-experimental) by Mirai Labs, GGUF by [alesha-pro](https://huggingface.co/alesha-pro/Qwen3.8-27B-S-mirai-GGUF) | [mirai-s-ada](https://github.com/professorpalmer/mirai-s-ada) by Cary Palmer |
-| **Kintsugi (local)** | [Kintsugi-27B](https://huggingface.co/CaryPalmer/Kintsugi-27B) by Cary Palmer | Cary's [Kintsugi-27B](https://github.com/professorpalmer/Kintsugi-27B) Windows bundle |
+| **Mirai (local)** · **Mirai (local, uncensored)** | [Mirai S 27B](https://huggingface.co/trymirai/Qwen3.8-27B-S-experimental) by Mirai Labs, GGUF by [alesha-pro](https://huggingface.co/alesha-pro/Qwen3.8-27B-S-mirai-GGUF) | [mirai-s-ada](https://github.com/professorpalmer/mirai-s-ada) by Cary Palmer |
+| **Kintsugi (local)** · **Kintsugi (local, uncensored)** | [Kintsugi-27B](https://huggingface.co/CaryPalmer/Kintsugi-27B) by Cary Palmer | Cary's [Kintsugi-27B](https://github.com/professorpalmer/Kintsugi-27B) Windows bundle |
 
-Both run with alesha-pro's **refusal-direction vector** (applied at run time with `--cvec-mode project`), the full **262,144-token context** and **image input**.
+All four have the full **262,144-token context** and **image input**. The **uncensored** entries add alesha-pro's **refusal-direction vector** (applied at run time with `--cvec-mode project`); the plain entries are the default and run each model as published. Switching between the two entries of one model reloads it (15-60 s).
 
 > [!NOTE]
 > Built by Hobo ([@HoebenChris](https://x.com/HoebenChris)) with Claude Code. I'm not a master dev, so every claim here comes with the raw test output and the script that made it. Check it yourself.
@@ -55,7 +55,9 @@ Both run with alesha-pro's **refusal-direction vector** (applied at run time wit
    ```
 
 3. Type `y` when it shows the download size, then wait (about 23 GB, so it can take a while).
-4. In Hermes: pick the **`local-27b`** profile > **New session** > choose **Mirai (local)** or **Kintsugi (local)**.
+4. In Hermes: pick the **`local-27b`** profile > **New session** > choose **Mirai (local)** or **Kintsugi (local)**, or their **(local, uncensored)** entries.
+
+The line installs the latest release (now **v1.0.0**), not work in progress. To pin that exact version, for example in your own docs: `irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.0.0/setup.ps1 | iex`
 
 Rather not paste a command? Download this repo (green **Code** button > **Download ZIP**), unzip it and double-click
 [`install/Install.cmd`](install/Install.cmd). Same installer.
@@ -67,7 +69,7 @@ The installer:
 - downloads about 23 GB of models, checking every file against its published SHA-256;
 - on RTX 30, 40 and 50 cards, downloads the [prebuilt Mirai engine](docs/MIRAI-ENGINE.md) (no Visual Studio needed);
 - creates the Hermes profile, installs the plugin and the optional Glacier theme;
-- runs one test chat per model and prints `PASS` for each.
+- runs one test chat per picker entry (plain and uncensored) and prints `PASS` for each.
 
 The first message after a break takes 15-60 s while the model loads.
 
@@ -104,7 +106,7 @@ Same script for every column ([tests/run_refusal_test.py](tests/run_refusal_test
   <img src="assets/how-it-works-light.svg" alt="Hermes model picker, then the local-27b plugin starts the Mirai or Kintsugi engine on the GPU, one at a time" width="100%">
 </picture>
 
-A small Hermes **model-provider plugin** registers both models. On your first message it starts the right engine in the background (no window), stops the other one so only one model is on the GPU, and lets the engine put the model to sleep after 15 idle minutes. Details, including the Hermes gateway lessons learned the hard way: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+A small Hermes **model-provider plugin** registers both models, each as a plain and an uncensored entry (same engine and server; the uncensored one starts it with the vector). On your first message it starts the right engine in the background (no window), stops the other one so only one model is on the GPU, and lets the engine put the model to sleep after 15 idle minutes. Details, including the Hermes gateway lessons learned the hard way: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
 ## Glacier theme
 

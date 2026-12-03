@@ -1,8 +1,21 @@
 # How it works
 
 1. **Provider plugin.** `plugin/local-27b/` is a Hermes *model-provider plugin* (Hermes loads it from
-   `<profile>/plugins/model-providers/`). It registers two OpenAI-compatible providers, `mirai-local` and
-   `kintsugi-local`, each with one model and its capabilities (vision, tools, reasoning, 262,144 context).
+   `<profile>/plugins/model-providers/`). It registers four OpenAI-compatible providers, each with one model and its
+   capabilities (vision, tools, reasoning, 262,144 context):
+
+   | Picker | Provider | Model | Refusal vector |
+   |---|---|---|---|
+   | Mirai (local) | `mirai-plain` | `mirai-vision` | no (default) |
+   | Mirai (local, uncensored) | `mirai-local` | `mirai-uncensored-vision` | yes |
+   | Kintsugi (local) | `kintsugi-plain` | `kintsugi-vision` | no (default) |
+   | Kintsugi (local, uncensored) | `kintsugi-local` | `kintsugi-uncensored-vision` | yes |
+
+   Both entries of a model share its launch file and server. The launch file lists the vector (`--control-vector`,
+   `--cvec-mode project`); the plain entry starts the server without those two arguments, everything else equal
+   (`tests/test_variants.py` checks this). The plugin writes which entry a server runs to
+   `<install>/state/<model>.variant` and restarts the server when you switch. The uncensored entries keep the
+   provider names of plugin 2.x, which had only those, so older sessions keep what they had.
 2. **Start on demand.** Hermes calls the provider's `build_api_kwargs_extras` hook for every request it builds. The
    plugin uses that moment to check the model's server (`/health`). If it isn't running, it stops the *other* local
    model (only one fits in 32 GB), starts this one hidden (no console window, detached from Hermes), and waits until
