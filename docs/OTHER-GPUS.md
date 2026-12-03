@@ -77,7 +77,7 @@ RTX 20 cards get Kintsugi only, unless Visual Studio 2022 C++ and CUDA 13 are in
 | RDNA4 | RX 9070 XT, RX 9070, RX 9060 XT 16 GB, Radeon AI PRO R9700 | `Kintsugi-27B-amd-v1.0-rdna4-win-x64.zip` |
 
 Mirai isn't offered: its engine is CUDA-only. Not supported (Cary's builds have no code for them): RX 6000, RX 7600,
-12 GB cards, and graphics built into Ryzen processors. Linux comes later, as a separate step.
+12 GB cards, and graphics built into Ryzen processors. On Linux: see [Linux with an AMD card](#linux-with-an-amd-card-experimental) below.
 
 **Install** (from v1.1.0; v1.0.0 is NVIDIA-only): the same setup line or `Install.cmd`, with the newest AMD driver (AMD Software: Adrenalin Edition). The
 installer sees there's no NVIDIA card, picks the bundle for your card's family (`-AmdFamily rdna3` or `rdna4` to choose
@@ -148,9 +148,105 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\hermes-local-27b\inst
 
 I'll add every result here, with credit.
 
+## Linux with an AMD card (EXPERIMENTAL)
+
+> [!WARNING]
+> **Experimental: not yet run on a real Linux AMD PC.** Everything below was checked in a Linux container without an
+> AMD card (see "What was checked"). If you run Linux on one of these cards, please try it and send a report.
+
+**Kintsugi only**, on **native Linux x86_64** (not WSL2, not a virtual machine: the ROCm runtime in Cary's bundle needs
+the real card), with the same cards as on Windows (the table above) and Cary Palmer's amd-v1.0 **Linux** bundles
+(`Kintsugi-27B-amd-v1.0-rdna3-linux-x86_64.tar.gz` / `...-rdna4-...`). You need:
+
+- **glibc 2.38 or newer**: Ubuntu 24.04, Fedora 39, Debian 13, Arch / Omarchy and newer. Ubuntu 22.04 is too old.
+- **The amdgpu kernel driver** of a recent kernel. No ROCm install: the ROCm runtime is in Cary's bundle.
+- **You in the `render` and `video` groups** (`sudo usermod -aG render,video $USER`, then log out and in).
+- **Hermes 0.23+**: `curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash`. The desktop app runs on
+  Linux with `hermes desktop` (Nous has no Linux download page yet); the terminal (`hermes`) works too.
+- `python3`, `curl`, `tar`, about 15 GB of free disk.
+
+**Install:** paste this into a terminal (it checks all of the above first, then asks before downloading):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/HoboStank/hermes-local-27b/main/setup.sh | bash
+```
+
+It picks the bundle from your card's family (the kernel's GPU list), checks it against Cary's
+`SHA256SUMS-amd-v1.0.txt`, and runs his own `start-server.sh --dry-run` **before** the 11 GB model download: his
+launcher checks glibc, the driver, your groups and the card, and stops with a plain message if something is missing.
+After the download it runs again for the chat window, then sets up "Kintsugi (local)" and "Kintsugi (local,
+uncensored)" in the profile `local-27b`, like on Windows.
+
+### Context checkpoints and `ulimit -l` (read this once)
+
+Cary's notes, from Lazm's runs on an RX 7900 XTX (Kintsugi-27B [#11](https://github.com/professorpalmer/Kintsugi-27B/issues/11)):
+with a **locked-memory limit** (`ulimit -l` is 8192 on many desktops), a context checkpoint can stop the server in a
+long read. So checkpoints are **off unless the limit is unlimited**, in his launcher and in this plugin. Off means:
+an edited conversation is read again from the start (slower, nothing breaks).
+
+To turn them on:
+
+1. Add `<your-user>  -  memlock  unlimited` to `/etc/security/limits.conf`.
+2. On a systemd desktop (most are), also set `DefaultLimitMEMLOCK=infinity` in the `[Manager]` section of
+   `/etc/systemd/system.conf` and `/etc/systemd/user.conf`.
+3. **Restart the computer.** A new login is not enough: the running systemd keeps the old limit (Lazm found this).
+4. Check with `ulimit -l` (it should say `unlimited`).
+
+The plugin starts the server from inside Hermes, so the server gets **Hermes's** limit: if you start Hermes from a
+terminal, that terminal's; if its gateway runs as a systemd user service, the user manager's (step 2). The plugin's
+plan line in `logs/kintsugi-server.log` says which it saw (`checkpoints on` / `checkpoints OFF`).
+
+### How Linux differs from Windows
+
+The sizing is the same (the same rules, the same numbers). What differs is where the plugin reads the facts, as in
+Cary's `start-server.sh`: the card's architecture comes from the kernel's GPU topology (`/sys/class/kfd`), the VRAM
+in use by every program from the card's sysfs folder (`mem_info_vram_used`), the desktop reserve only when a display
+is connected to the card, and the engine's libraries from its `bin/` folder (`LD_LIBRARY_PATH`). The plugin finds and
+stops its own server through `/proc` (no `tasklist` / `netstat`), and starts it in its own session so it keeps running
+after Hermes closes, as on Windows. On Windows none of this code runs.
+
+### What was checked on Linux (without an AMD card)
+
+Checked in an Ubuntu 24.04 container on Windows (Docker), with Hermes 0.23.6 and no AMD card:
+
+- **The sizing matches Cary's Linux launcher.** His `start-server.sh --dry-run` (amd-v1.0) was recorded on 16
+  scenarios with his own test switches (`tests/amd_scenarios_linux.json` ->
+  `tests/results/amd-dryrun-linux-v1.0.json`): an RX 7900 XTX with `ulimit -l` 8192 and unlimited (Lazm's PC), RX
+  9070 XT, a headless card, a card after an iGPU, your own GPU list, your own checkpoint setting, a busy card,
+  autotune, and the refusals (wrong bundle, RX 7600, iGPU only, WSL2, virtual machine, no driver, glibc 2.35).
+  `tests/test_plan_vram_amd_linux.py` compares the plugin with it on every run: the window, cache type, card, GPU
+  list, checkpoint setting, speed switches and every server argument match, and both refuse the same cases.
+- **The installer, end to end, on a pretend RX 7900 XTX** (a fake `/sys` and Cary's test switches): it found the
+  card, downloaded the real RDNA3 Linux bundle and checked it against Cary's `SHA256SUMS-amd-v1.0.txt`, ran his
+  launcher's dry run before the model step, set the window to 241,664 tokens (q8_0, his number), and set up the
+  profile, the plugin (Kintsugi in the picker, Mirai not), the gateway and the theme. Its test chat then failed
+  with the plugin's plain message ("the engine found no usable AMD GPU"), after Cary's real Linux `llama-server`
+  loaded its ROCm libraries and found no card, as it should.
+- **Starting and stopping the server through Hermes**, with a stand-in server: the first message starts it, it runs
+  in its own session (it keeps running after Hermes closes), the next message reuses it, and switching between
+  "Kintsugi (local)" and "(local, uncensored)" stops the old server (found through `/proc`, by its port) and starts
+  the other with the vector.
+- **The report script** runs, and its report has no user name, computer name or folder path in it.
+
+Not checked: anything on a real AMD card (the speed, the window that really fits, ROCm on your distribution, the
+desktop app on Linux). That's what your report is for.
+
+### Send a report (Linux)
+
+```bash
+bash ~/hermes-local-27b/installer/tests/amd_report.sh
+```
+
+It changes nothing, takes a few minutes, saves a report without user names or folder paths in
+`~/hermes-local-27b/logs/`, copies it to the clipboard when it can, and prints the address of the
+[AMD test template](https://github.com/HoboStank/hermes-local-27b/issues/new?template=amd-test.md). If the model
+itself misbehaves, Cary's own `./selftest.sh` (in `~/hermes-local-27b/kintsugi/amd-rdna3/Kintsugi-27B` or
+`amd-rdna4`) checks the engine against his CUDA build; its report belongs in his AMD issue template.
+
 ## Requirements
 
 - NVIDIA card with 12 GB or more, driver 580 or newer. Or (experimental) an AMD Radeon RX 7000 / RX 9000 card with
-  16 GB or more and the AMD Software: Adrenalin Edition driver.
+  16 GB or more and the AMD Software: Adrenalin Edition driver, or (experimental) the same card on native Linux
+  (glibc 2.38+, amdgpu driver, render / video groups).
 - 16 GB of RAM minimum, 32 GB recommended (the part of the chat memory that's not on the card lives there).
 - About 30 GB of free disk.

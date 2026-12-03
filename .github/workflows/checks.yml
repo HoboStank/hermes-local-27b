@@ -31,8 +31,18 @@ jobs:
           }
           if ($bad) { exit 1 }
 
+      - name: Linux scripts parse (bash -n) and have LF line endings
+        shell: bash
+        run: |
+          bad=0
+          for f in install/install.sh setup.sh tests/amd_report.sh; do
+            bash -n "$f" || bad=1
+            if grep -q $'\r' "$f"; then echo "$f has CRLF line endings"; bad=1; fi
+          done
+          exit $bad
+
       - name: Python compiles
-        run: python -m py_compile plugin/local-27b/__init__.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py tests/test_variants.py tests/test_plan_vram_amd.py
+        run: python -m py_compile plugin/local-27b/__init__.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py tests/test_variants.py tests/test_plan_vram_amd.py tests/test_plan_vram_amd_linux.py tests/amd_dryrun_linux.py
 
       - name: Launch settings are valid JSON
         run: python -c "import json,glob; [json.load(open(f, encoding='utf-8')) for f in glob.glob('config/*.json')]; print('ok')"
@@ -45,3 +55,6 @@ jobs:
 
       - name: AMD plan matches Cary Palmer's AMD launcher (experimental AMD support)
         run: python tests/test_plan_vram_amd.py
+
+      - name: Linux AMD plan matches Cary Palmer's Linux launcher (experimental)
+        run: python tests/test_plan_vram_amd_linux.py

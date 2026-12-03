@@ -1,0 +1,245 @@
+{
+  "release": "amd-v1.0",
+  "made": "2026-12-03",
+  "system": "Ubuntu 24.04.5 LTS",
+  "bundles": {
+    "rdna3": {
+      "Kintsugi-27B": "for AMD Radeon (Linux, ROCm 7.14.1): engine 82eb8812b, built 2026-11-28",
+      "targets": "gfx1100;gfx1101",
+      "family": "rdna3",
+      "release": "amd-v1.0",
+      "engine": "82eb8812b",
+      "rocm": "7.14.1",
+      "bundle_rdna3": "Kintsugi-27B-amd-v1.0-rdna3-linux-x86_64.tar.gz",
+      "bundle_rdna4": "Kintsugi-27B-amd-v1.0-rdna4-linux-x86_64.tar.gz",
+      "start_server_sha256": "26a5040c142cd822dc6246a5f74ef437cfcb7e82c31a3d7b46636a999d15bd82"
+    },
+    "rdna4": {
+      "Kintsugi-27B": "for AMD Radeon (Linux, ROCm 7.14.1): engine 82eb8812b, built 2026-11-28",
+      "targets": "gfx1200;gfx1201",
+      "family": "rdna4",
+      "release": "amd-v1.0",
+      "engine": "82eb8812b",
+      "rocm": "7.14.1",
+      "bundle_rdna3": "Kintsugi-27B-amd-v1.0-rdna3-linux-x86_64.tar.gz",
+      "bundle_rdna4": "Kintsugi-27B-amd-v1.0-rdna4-linux-x86_64.tar.gz",
+      "start_server_sha256": "26a5040c142cd822dc6246a5f74ef437cfcb7e82c31a3d7b46636a999d15bd82"
+    }
+  },
+  "runs": {
+    "lazm-7900xtx-desktop-memlock-8192": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 7900 XTX, gfx1100, 23460 MiB free (engine 24484, all programs 23460)",
+        "gpu    ROCm0 AMD Radeon RX 7900 XTX (gfx1100, 24560 MiB): the discrete card with the most VRAM that this bundle supports; not used: ROCm1 AMD Radeon Graphics (gfx1036, integrated GPU); the engine sees only this card (HIP_VISIBLE_DEVICES=0, as ROCm0)",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1100: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q8_0, window 241664 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 472 MiB)",
+        "template <rdna3 bundle>/templates/kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8; small-batch GEMV off (fp32 kernels)",
+        "tune   baked rdna3 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_HIP_GDN_MMA=1; micro-batch 1024",
+        "note   context checkpoints are off: the locked-memory limit is 8192 KiB (ulimit -l), and with a limit a checkpoint copy can stop the server in a long read (issue #11). Off: an edited or cut conversation, or a new turn from a client that does not send the earlier thinking back, is read again from the start. To keep them on, raise the limit to unlimited: add the line '<your-user>  -  memlock  unlimited' to /etc/security/limits.conf; on a systemd desktop also set DefaultLimitMEMLOCK=infinity in /etc/systemd/system.conf and /etc/systemd/user.conf; then log in again (check: ulimit -l). Or raise it for one shell: sudo prlimit --pid $$ --memlock=unlimited:unlimited, then start again.",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=0 LLAMA_ARG_CTX_CHECKPOINTS=0",
+        "args   -m <stand-ins>/Kintsugi-27B-12G.gguf --device ROCm0 -ngl 99 -c 241664 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q8_0 -ctv q8_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message Now produce the complete answer. --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file <rdna3 bundle>/templates/kintsugi.jinja --mmproj <stand-ins>/mmproj-Qwen3.8-27B-Q8_0.gguf --image-max-tokens 2048"
+      ]
+    },
+    "lazm-7900xtx-desktop-memlock-unlimited": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 7900 XTX, gfx1100, 23460 MiB free (engine 24484, all programs 23460)",
+        "gpu    ROCm0 AMD Radeon RX 7900 XTX (gfx1100, 24560 MiB): the discrete card with the most VRAM that this bundle supports; not used: ROCm1 AMD Radeon Graphics (gfx1036, integrated GPU); the engine sees only this card (HIP_VISIBLE_DEVICES=0, as ROCm0)",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1100: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q8_0, window 241664 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 472 MiB)",
+        "template <rdna3 bundle>/templates/kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8; small-batch GEMV off (fp32 kernels)",
+        "tune   baked rdna3 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_HIP_GDN_MMA=1; micro-batch 1024",
+        "ckpt   context checkpoints on (the engine's default): the locked-memory limit is unlimited (ulimit -l)",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=0 LLAMA_ARG_CTX_CHECKPOINTS=(not set)",
+        "args   -m <stand-ins>/Kintsugi-27B-12G.gguf --device ROCm0 -ngl 99 -c 241664 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q8_0 -ctv q8_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message Now produce the complete answer. --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file <rdna3 bundle>/templates/kintsugi.jinja --mmproj <stand-ins>/mmproj-Qwen3.8-27B-Q8_0.gguf --image-max-tokens 2048"
+      ]
+    },
+    "rx9070xt-desktop": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna4: gfx1200;gfx1201)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 9070 XT, gfx1201, 15700 MiB free (engine)",
+        "gpu    ROCm0 AMD Radeon RX 9070 XT (gfx1201, 16304 MiB): the only GPU the engine lists",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1201: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 73728 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 144 MiB)",
+        "template <rdna4 bundle>/templates/kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8; small-batch GEMV off (fp32 kernels)",
+        "tune   baked rdna4 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_ESCHA_HIP_FUSE=1; micro-batch 1024",
+        "ckpt   context checkpoints on (the engine's default): the locked-memory limit is unlimited (ulimit -l)",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=(not set) LLAMA_ARG_CTX_CHECKPOINTS=(not set)",
+        "args   -m <stand-ins>/Kintsugi-27B-12G.gguf --device ROCm0 -ngl 99 -c 73728 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message Now produce the complete answer. --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file <rdna4 bundle>/templates/kintsugi.jinja --mmproj <stand-ins>/mmproj-Qwen3.8-27B-Q8_0.gguf --image-max-tokens 2048"
+      ]
+    },
+    "rx9070xt-headless-vision-off-sysfs-unreadable": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna4: gfx1200;gfx1201)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 9070 XT, gfx1201, 15700 MiB free (engine)",
+        "gpu    ROCm0 AMD Radeon RX 9070 XT (gfx1201, 16304 MiB): the only GPU the engine lists",
+        "blas   kernel files for gfx1201: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 159744 tokens, all in VRAM (fixed 11558 MiB, margin 512 MiB, mask copy 312 MiB)",
+        "template <rdna4 bundle>/templates/kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8; small-batch GEMV off (fp32 kernels)",
+        "tune   baked rdna4 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_ESCHA_HIP_FUSE=1; micro-batch 1024",
+        "note   context checkpoints are off: the locked-memory limit is unknown (ulimit -l gave no number) (ulimit -l), and with a limit a checkpoint copy can stop the server in a long read (issue #11). Off: an edited or cut conversation, or a new turn from a client that does not send the earlier thinking back, is read again from the start. To keep them on, raise the limit to unlimited: add the line '<your-user>  -  memlock  unlimited' to /etc/security/limits.conf; on a systemd desktop also set DefaultLimitMEMLOCK=infinity in /etc/systemd/system.conf and /etc/systemd/user.conf; then log in again (check: ulimit -l). Or raise it for one shell: sudo prlimit --pid $$ --memlock=unlimited:unlimited, then start again.",
+        "vision off",
+        "env    HIP_VISIBLE_DEVICES=(not set) LLAMA_ARG_CTX_CHECKPOINTS=0",
+        "args   -m <stand-ins>/Kintsugi-27B-12G.gguf --device ROCm0 -ngl 99 -c 159744 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message Now produce the complete answer. --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file <rdna4 bundle>/templates/kintsugi.jinja"
+      ]
+    },
+    "rx7800xt-after-igpu": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm1: AMD Radeon RX 7800 XT, gfx1101, 15450 MiB free (engine)",
+        "gpu    ROCm1 AMD Radeon RX 7800 XT (gfx1101, 16368 MiB): the discrete card with the most VRAM that this bundle supports; not used: ROCm0 AMD Radeon Graphics (gfx1036, integrated GPU); the engine sees only this card (HIP_VISIBLE_DEVICES=1, as ROCm0)",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1101: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 65536 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 128 MiB)",
+        "template <rdna3 bundle>/templates/kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8; small-batch GEMV off (fp32 kernels)",
+        "tune   baked rdna3 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_HIP_GDN_MMA=1; micro-batch 1024",
+        "note   context checkpoints are off: the locked-memory limit is 8192 KiB (ulimit -l), and with a limit a checkpoint copy can stop the server in a long read (issue #11). Off: an edited or cut conversation, or a new turn from a client that does not send the earlier thinking back, is read again from the start. To keep them on, raise the limit to unlimited: add the line '<your-user>  -  memlock  unlimited' to /etc/security/limits.conf; on a systemd desktop also set DefaultLimitMEMLOCK=infinity in /etc/systemd/system.conf and /etc/systemd/user.conf; then log in again (check: ulimit -l). Or raise it for one shell: sudo prlimit --pid $$ --memlock=unlimited:unlimited, then start again.",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=1 LLAMA_ARG_CTX_CHECKPOINTS=0",
+        "args   -m <stand-ins>/Kintsugi-27B-12G.gguf --device ROCm0 -ngl 99 -c 65536 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message Now produce the complete answer. --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file <rdna3 bundle>/templates/kintsugi.jinja --mmproj <stand-ins>/mmproj-Qwen3.8-27B-Q8_0.gguf --image-max-tokens 2048"
+      ]
+    },
+    "rx7800xt-users-own-gpu-list": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 7800 XT, gfx1101, 15450 MiB free (engine)",
+        "gpu    ROCm0 AMD Radeon RX 7800 XT (gfx1101, 16368 MiB): the discrete card with the most VRAM that this bundle supports; your GPU list is set (HIP_VISIBLE_DEVICES=1): this script hides no card",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1101: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 65536 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 128 MiB)",
+        "template <rdna3 bundle>/templates/kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8; small-batch GEMV off (fp32 kernels)",
+        "tune   baked rdna3 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_HIP_GDN_MMA=1; micro-batch 1024",
+        "note   context checkpoints are off: the locked-memory limit is 8192 KiB (ulimit -l), and with a limit a checkpoint copy can stop the server in a long read (issue #11). Off: an edited or cut conversation, or a new turn from a client that does not send the earlier thinking back, is read again from the start. To keep them on, raise the limit to unlimited: add the line '<your-user>  -  memlock  unlimited' to /etc/security/limits.conf; on a systemd desktop also set DefaultLimitMEMLOCK=infinity in /etc/systemd/system.conf and /etc/systemd/user.conf; then log in again (check: ulimit -l). Or raise it for one shell: sudo prlimit --pid $$ --memlock=unlimited:unlimited, then start again.",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=1 LLAMA_ARG_CTX_CHECKPOINTS=0",
+        "args   -m <stand-ins>/Kintsugi-27B-12G.gguf --device ROCm0 -ngl 99 -c 65536 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message Now produce the complete answer. --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file <rdna3 bundle>/templates/kintsugi.jinja --mmproj <stand-ins>/mmproj-Qwen3.8-27B-Q8_0.gguf --image-max-tokens 2048"
+      ]
+    },
+    "rx9070xt-users-own-checkpoints": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna4: gfx1200;gfx1201)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 9070 XT, gfx1201, 15700 MiB free (engine)",
+        "gpu    ROCm0 AMD Radeon RX 9070 XT (gfx1201, 16304 MiB): the only GPU the engine lists",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1201: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 73728 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 144 MiB)",
+        "template <rdna4 bundle>/templates/kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8; small-batch GEMV off (fp32 kernels)",
+        "tune   baked rdna4 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_ESCHA_HIP_FUSE=1; micro-batch 1024",
+        "ckpt   context checkpoints: LLAMA_ARG_CTX_CHECKPOINTS=32 (your setting; locked-memory limit 8192 KiB)",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=(not set) LLAMA_ARG_CTX_CHECKPOINTS=32",
+        "args   -m <stand-ins>/Kintsugi-27B-12G.gguf --device ROCm0 -ngl 99 -c 73728 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message Now produce the complete answer. --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file <rdna4 bundle>/templates/kintsugi.jinja --mmproj <stand-ins>/mmproj-Qwen3.8-27B-Q8_0.gguf --image-max-tokens 2048"
+      ]
+    },
+    "rx9060xt-busy-vision-gpu": {
+      "exit": 1,
+      "out": [
+        "only 0 tokens of K/V fit in the 13868 MiB free on ROCm0 (AMD Radeon RX 9060 XT). Kintsugi-27B on AMD needs a 16 GB card",
+        "  or more with little else on it (12 GB AMD cards are not supported yet: they need the tiered K/V cache of the NVIDIA build)."
+      ]
+    },
+    "rx7900xt-autotune": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 7900 XT, gfx1100, 20000 MiB free (engine)",
+        "gpu    ROCm0 AMD Radeon RX 7900 XT (gfx1100, 20464 MiB): the only GPU the engine lists",
+        "blas   kernel files for gfx1100: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q8_0, window 167936 tokens, all in VRAM (fixed 12922 MiB, margin 512 MiB, mask copy 164 MiB)",
+        "template <rdna3 bundle>/templates/kintsugi.jinja",
+        "spec   MTP draft 4 + lookup; thinking medium; read recon; small-batch GEMV tiles",
+        "tune   autotune.txt: GGML_ESCHA_HIP_GEMV=tiles KINTSUGI_UB=512 KINTSUGI_DRAFT=4 GGML_HIP_GDN_MMA=1; micro-batch 512",
+        "ckpt   context checkpoints on (the engine's default): the locked-memory limit is unlimited (ulimit -l)",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=(not set) LLAMA_ARG_CTX_CHECKPOINTS=(not set)",
+        "args   -m <stand-ins>/Kintsugi-27B-12G.gguf --device ROCm0 -ngl 99 -c 167936 -fa on -np 1 -ub 512 --fit off --jinja -ctk q8_0 -ctv q8_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message Now produce the complete answer. --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 4 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file <rdna3 bundle>/templates/kintsugi.jinja --mmproj <stand-ins>/mmproj-Qwen3.8-27B-Q8_0.gguf --image-max-tokens 2048"
+      ]
+    },
+    "rdna4-card-rdna3-bundle": {
+      "exit": 1,
+      "out": [
+        "no card this bundle can run: it has code for rdna3 (gfx1100;gfx1101). Found: AMD Radeon RX 9070 XT (gfx1201, family rdna4).",
+        "  Your card needs the RDNA4 bundle: Kintsugi-27B-amd-v1.0-rdna4-linux-x86_64.tar.gz"
+      ]
+    },
+    "rx7600-not-supported": {
+      "exit": 1,
+      "out": [
+        "no card this bundle can run: it has code for rdna3 (gfx1100;gfx1101). Found: AMD Radeon RX 7600 (gfx1102, family none).",
+        "  Cards outside RDNA3 / RDNA4 (for example RX 6000, RX 7600, integrated Radeon) are not supported."
+      ]
+    },
+    "radeon-8060s-igpu-only": {
+      "exit": 1,
+      "out": [
+        "no card this bundle can run: it has code for rdna3 (gfx1100;gfx1101). Found: AMD Radeon 8060S Graphics (gfx1151, family none).",
+        "  Cards outside RDNA3 / RDNA4 (for example RX 6000, RX 7600, integrated Radeon) are not supported."
+      ]
+    },
+    "wsl2": {
+      "exit": 1,
+      "out": [
+        "This looks like WSL2. This build uses the standard Linux ROCm runtime, which does not run under WSL2 (not tested).",
+        "  Use a native Linux boot (a live USB of Ubuntu 24.04 works)."
+      ]
+    },
+    "virtual-machine": {
+      "exit": 1,
+      "out": [
+        "No AMD GPU is visible in this virtual machine (most VMs, including Hyper-V, do not pass the GPU through).",
+        "  Use a native Linux boot (a live USB of Ubuntu 24.04 works)."
+      ]
+    },
+    "no-amdgpu-driver": {
+      "exit": 1,
+      "out": [
+        "no /dev/kfd: the amdgpu kernel driver is not loaded (or this is not an AMD GPU system). Kintsugi-27B for AMD needs",
+        "  the amdgpu driver of a recent Linux kernel (no ROCm install is needed: the ROCm runtime is in bin/)."
+      ]
+    },
+    "ubuntu-22.04-glibc-too-old": {
+      "exit": 1,
+      "out": [
+        "This build needs glibc 2.38+ (Ubuntu 24.04 or newer, Fedora 39 or newer); this system has 2.35.",
+        "  Ubuntu 22.04 (glibc 2.35) and 20.04 (glibc 2.31) are too old. A live USB of Ubuntu 24.04 works."
+      ]
+    }
+  }
+}
