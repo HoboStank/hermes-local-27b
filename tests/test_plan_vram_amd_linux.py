@@ -123,7 +123,7 @@ check(r[1]["arch"] == "gfx1101" and r[1]["hip_visible"] is None, "the user's own
 check("needs the RDNA4 bundle" in results["rdna4-card-rdna3-bundle"][0], "RDNA4 card, RDNA3 bundle: says which bundle")
 for n in ("rx7600-not-supported", "radeon-8060s-igpu-only", "rx9060xt-busy-vision-gpu"):
     check(isinstance(results[n][0], str), f"{n}: refused ({results[n][0][:80]})")
-check("Linux" in s["_plan_note"] and "all programs 1100" in s["_plan_note"], "the plan line says Linux and every program's use")
+check("Linux" in s["_plan_note"] and "all programs use 1100" in s["_plan_note"], "the plan line says Linux and every program's use")
 wcard = p.amd_pick_card("  ROCm0: AMD Radeon RX 9070 XT (16304 MiB, 15700 MiB free)\nDevice 0: AMD Radeon RX 9070 XT, gfx1201, wave32, Integrated: 0", BUILD["rdna4"])
 wgpu = p.amd_gpu_view(wcard, 600, [{"name": wcard["name"], "res": 2560}])
 ws = p._apply_vram_plan(launch("gpu"), wgpu)
@@ -186,6 +186,22 @@ try:
     check(p._listening_pid_linux(18099, proc) is None, "/proc: a connected (not listening) socket is not a server")
 finally:
     os.readlink = real_readlink
+
+# stopping a server that hangs in its shutdown (Lazm, #6): which process is ours, and when it has exited
+for pid, comm, cmd, state in (("5001", "llama-server", ["llama-server", "-m", "x.gguf", "--port", "18094"], "S"),
+                              ("5002", "llama-server", ["llama-server", "--port", "18093"], "D"),
+                              ("5003", "python3", ["python3", "--port", "18094"], "S"),
+                              ("5004", "llama-server", ["llama-server", "--port", "18094"], "Z")):
+    (proc / pid).mkdir(parents=True, exist_ok=True)
+    (proc / pid / "comm").write_text(comm + "\n")
+    (proc / pid / "cmdline").write_bytes(b"\0".join(c.encode() for c in cmd) + b"\0")
+    (proc / pid / "stat").write_text(f"{pid} ({comm}) {state} 1 {pid} {pid} 0 -1\n")
+check(p._ours_linux(5001, 18094, proc) and not p._ours_linux(5001, 18093, proc),
+      "/proc: a llama-server with --port 18094 is the server of port 18094, not of 18093")
+check(not p._ours_linux(5003, 18094, proc) and not p._ours_linux(9999, 18094, proc),
+      "/proc: another program, or no process, is not ours")
+check(not p._gone(5001, proc) and not p._gone(5002, proc), "/proc: a running or stuck (D) process is not gone")
+check(p._gone(5004, proc) and p._gone(9999, proc), "/proc: an exited (zombie) or missing process is gone")
 
 # 3. against the launcher's own dry run, when it has been recorded
 rec_file = REPO / "tests" / "results" / "amd-dryrun-linux-v1.0.json"
