@@ -48,15 +48,19 @@ try {
         @(Get-ChildItem env:) | Where-Object { $n = $_.Name; @($keep | Where-Object { $n.StartsWith($_) }).Count } | ForEach-Object { $saved[$_.Name] = $_.Value; Remove-Item "env:$($_.Name)" }
         foreach ($k in $envs.Keys) { Set-Item "env:$k" $envs[$k] }
         try {
-            $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'start-server.ps1') -DryRun -Port 18194 2>&1 | ForEach-Object { "$_" })
+            $printed = @(& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'start-server.ps1') -DryRun -Port 18194 2>&1 | ForEach-Object { "$_" })
             $code = $LASTEXITCODE
         } finally {
             foreach ($k in $envs.Keys) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
             foreach ($k in $saved.Keys) { Set-Item "env:$k" $saved[$k] }
             if ($s.autotune) { Remove-Item $tune -Force }
         }
-        $result.runs[$s.name] = [ordered]@{ exit = $code; out = $out }
-        "{0,-32} exit {1}  {2}" -f $s.name, $code, (@($out | Where-Object { $_ -match '^kv ' }) + @($out | Select-Object -First 1))[0]
+        # no local paths in the recording (it goes into the repo): placeholders for the folders, the user's profile last
+        $printed = @($printed | ForEach-Object {
+            $_.Replace($dir, "<$($s.bundle) bundle>").Replace($work, '<stand-ins>').Replace($env:USERPROFILE, '%USERPROFILE%') })
+        $result.runs[$s.name] = [ordered]@{ exit = $code; out = $printed }
+        $kvLine = @($printed | Where-Object { $_ -match '^kv ' }) + @($printed | Where-Object { $_.Trim() } | Select-Object -First 1)
+        "{0,-32} exit {1}  {2}" -f $s.name, $code, $kvLine[0]
     }
 } finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null

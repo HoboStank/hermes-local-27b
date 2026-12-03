@@ -1,0 +1,240 @@
+{
+  "release": "amd-v1.0",
+  "made": "2026-12-03",
+  "bundles": {
+    "rdna3": {
+      "Kintsugi-27B": "for AMD Radeon (Windows x64, ROCm 7.14.1): engine 82eb8812b, built 2026-11-28",
+      "targets": "gfx1100;gfx1101",
+      "family": "rdna3",
+      "release": "amd-v1.0",
+      "engine": "82eb8812b",
+      "rocm": "7.14.1",
+      "bundle_rdna3": "Kintsugi-27B-amd-v1.0-rdna3-win-x64.zip",
+      "bundle_rdna4": "Kintsugi-27B-amd-v1.0-rdna4-win-x64.zip",
+      "start_server_sha256": "6cde4aa64d7c9774bbf44af47d9e130e02428870e79dfb82abe65182023becb6"
+    },
+    "rdna4": {
+      "Kintsugi-27B": "for AMD Radeon (Windows x64, ROCm 7.14.1): engine 82eb8812b, built 2026-11-28",
+      "targets": "gfx1200;gfx1201",
+      "family": "rdna4",
+      "release": "amd-v1.0",
+      "engine": "82eb8812b",
+      "rocm": "7.14.1",
+      "bundle_rdna3": "Kintsugi-27B-amd-v1.0-rdna3-win-x64.zip",
+      "bundle_rdna4": "Kintsugi-27B-amd-v1.0-rdna4-win-x64.zip",
+      "start_server_sha256": "6cde4aa64d7c9774bbf44af47d9e130e02428870e79dfb82abe65182023becb6"
+    }
+  },
+  "runs": {
+    "rx9070xt-desktop": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna4: gfx1200;gfx1201)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 9070 XT, gfx1201, 15700 MiB free (engine)",
+        "gpu    ROCm0 AMD Radeon RX 9070 XT (gfx1201, 16304 MiB): the only GPU the engine lists",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1201: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 73728 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 144 MiB)",
+        "template <rdna4 bundle>\\templates\\kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8",
+        "tune   baked rdna4 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_ESCHA_HIP_FUSE=1; micro-batch 1024",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=(not set)",
+        "args   -m \"<stand-ins>\\Kintsugi-27B-12G.gguf\" --device ROCm0 -ngl 99 -c 73728 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message \"Now produce the complete answer.\" --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file \"<rdna4 bundle>\\templates\\kintsugi.jinja\" --mmproj \"<stand-ins>\\mmproj-Qwen3.8-27B-Q8_0.gguf\" --image-max-tokens 2048"
+      ]
+    },
+    "rx9070xt-issue40-vision-off": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna4: gfx1200;gfx1201)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 9070 XT, gfx1201, 13830 MiB free (engine)",
+        "gpu    ROCm0 AMD Radeon RX 9070 XT (gfx1201, 16304 MiB): the only GPU the engine lists",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1201: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 53248 tokens, all in VRAM (fixed 11558 MiB, margin 1024 MiB, mask copy 104 MiB)",
+        "template <rdna4 bundle>\\templates\\kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8",
+        "tune   baked rdna4 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_ESCHA_HIP_FUSE=1; micro-batch 1024",
+        "vision off",
+        "env    HIP_VISIBLE_DEVICES=(not set)",
+        "args   -m \"<stand-ins>\\Kintsugi-27B-12G.gguf\" --device ROCm0 -ngl 99 -c 53248 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message \"Now produce the complete answer.\" --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file \"<rdna4 bundle>\\templates\\kintsugi.jinja\""
+      ]
+    },
+    "rx7800xt-issue23-vision-off": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm1: AMD  Radeon RX 7800 XT, gfx1101, 15450 MiB free (engine)",
+        "gpu    ROCm1 AMD  Radeon RX 7800 XT (gfx1101, 16368 MiB): the discrete card with the most VRAM that this bundle supports; not used: ROCm0 AMD Radeon(TM) Graphics (gfx1036, integrated GPU); the engine sees only this card (HIP_VISIBLE_DEVICES=1, as ROCm0)",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1101: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 122880 tokens, all in VRAM (fixed 11558 MiB, margin 1024 MiB, mask copy 240 MiB)",
+        "template <rdna3 bundle>\\templates\\kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8",
+        "tune   baked rdna3 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_HIP_GDN_MMA=1; micro-batch 1024",
+        "vision off",
+        "env    HIP_VISIBLE_DEVICES=1",
+        "args   -m \"<stand-ins>\\Kintsugi-27B-12G.gguf\" --device ROCm0 -ngl 99 -c 122880 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message \"Now produce the complete answer.\" --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file \"<rdna3 bundle>\\templates\\kintsugi.jinja\""
+      ]
+    },
+    "rx9070xt-busy-vision-gpu": {
+      "exit": 1,
+      "out": [
+        "only 0 tokens of K/V fit in the 13830 MiB free on ROCm0 (AMD Radeon RX 9070 XT). Kintsugi-27B on AMD needs a 16 GB card",
+        "  or more with little else on it (12 GB AMD cards are not supported yet: they need the tiered K/V cache of the NVIDIA build)."
+      ]
+    },
+    "rx9070xt-busy-vision-cpu": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna4: gfx1200;gfx1201)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 9070 XT, gfx1201, 13830 MiB free (engine)",
+        "gpu    ROCm0 AMD Radeon RX 9070 XT (gfx1201, 16304 MiB): the only GPU the engine lists",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1201: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 53248 tokens, all in VRAM (fixed 11558 MiB, margin 1024 MiB, mask copy 104 MiB)",
+        "template <rdna4 bundle>\\templates\\kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8",
+        "tune   baked rdna4 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_ESCHA_HIP_FUSE=1; micro-batch 1024",
+        "vision cpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=(not set)",
+        "args   -m \"<stand-ins>\\Kintsugi-27B-12G.gguf\" --device ROCm0 -ngl 99 -c 53248 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message \"Now produce the complete answer.\" --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file \"<rdna4 bundle>\\templates\\kintsugi.jinja\" --mmproj \"<stand-ins>\\mmproj-Qwen3.8-27B-Q8_0.gguf\" --image-max-tokens 2048 --no-mmproj-offload"
+      ]
+    },
+    "rx9060xt-windows-sees-more-use": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna4: gfx1200;gfx1201)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 9060 XT, gfx1200, 15068 MiB free (engine 15900, Windows 15068)",
+        "gpu    ROCm0 AMD Radeon RX 9060 XT (gfx1200, 16368 MiB): the only GPU the engine lists",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1200: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 49152 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 96 MiB)",
+        "template <rdna4 bundle>\\templates\\kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8",
+        "tune   baked rdna4 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_ESCHA_HIP_FUSE=1; micro-batch 1024",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=(not set)",
+        "args   -m \"<stand-ins>\\Kintsugi-27B-12G.gguf\" --device ROCm0 -ngl 99 -c 49152 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message \"Now produce the complete answer.\" --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file \"<rdna4 bundle>\\templates\\kintsugi.jinja\" --mmproj \"<stand-ins>\\mmproj-Qwen3.8-27B-Q8_0.gguf\" --image-max-tokens 2048"
+      ]
+    },
+    "rx7900xtx-headless": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 7900 XTX, gfx1100, 24260 MiB free (engine 24300, Windows 24260)",
+        "gpu    ROCm0 AMD Radeon RX 7900 XTX (gfx1100, 24560 MiB): the only GPU the engine lists",
+        "blas   kernel files for gfx1100: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q8_0, window 262144 tokens, all in VRAM (fixed 12922 MiB, margin 512 MiB, mask copy 512 MiB)",
+        "template <rdna3 bundle>\\templates\\kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8",
+        "tune   baked rdna3 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_HIP_GDN_MMA=1; micro-batch 1024",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=(not set)",
+        "args   -m \"<stand-ins>\\Kintsugi-27B-12G.gguf\" --device ROCm0 -ngl 99 -c 262144 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q8_0 -ctv q8_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message \"Now produce the complete answer.\" --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file \"<rdna3 bundle>\\templates\\kintsugi.jinja\" --mmproj \"<stand-ins>\\mmproj-Qwen3.8-27B-Q8_0.gguf\" --image-max-tokens 2048"
+      ]
+    },
+    "rx7800xt-next-to-igpu": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm1: AMD  Radeon RX 7800 XT, gfx1101, 15450 MiB free (engine)",
+        "gpu    ROCm1 AMD  Radeon RX 7800 XT (gfx1101, 16368 MiB): the discrete card with the most VRAM that this bundle supports; not used: ROCm0 AMD Radeon(TM) Graphics (gfx1036, integrated GPU); the engine sees only this card (HIP_VISIBLE_DEVICES=1, as ROCm0)",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1101: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q4_0, window 65536 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 128 MiB)",
+        "template <rdna3 bundle>\\templates\\kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8",
+        "tune   baked rdna3 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_HIP_GDN_MMA=1; micro-batch 1024",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=1",
+        "args   -m \"<stand-ins>\\Kintsugi-27B-12G.gguf\" --device ROCm0 -ngl 99 -c 65536 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q4_0 -ctv q4_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message \"Now produce the complete answer.\" --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file \"<rdna3 bundle>\\templates\\kintsugi.jinja\" --mmproj \"<stand-ins>\\mmproj-Qwen3.8-27B-Q8_0.gguf\" --image-max-tokens 2048"
+      ]
+    },
+    "rx7900xt-and-rx7900xtx": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm1: AMD Radeon RX 7900 XTX, gfx1100, 23860 MiB free (engine 24000, Windows 23860)",
+        "gpu    ROCm1 AMD Radeon RX 7900 XTX (gfx1100, 24560 MiB): the discrete card with the most VRAM that this bundle supports; not used: ROCm0 AMD Radeon RX 7900 XT (gfx1100, 20464 MiB); the engine sees only this card (HIP_VISIBLE_DEVICES=1, as ROCm0)",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1100: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q8_0, window 249856 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 488 MiB)",
+        "template <rdna3 bundle>\\templates\\kintsugi.jinja",
+        "spec   MTP draft 3 + lookup; thinking medium; read i8",
+        "tune   baked rdna3 set (no autotune.txt; KINTSUGI_BAKED=0 = the plain engine): GGML_ESCHA_PREFILL=i8 GGML_ESCHA_HIP_I8=1 GGML_ESCHA_HIP_READ=fused GGML_HIP_GDN_MMA=1; micro-batch 1024",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=1",
+        "args   -m \"<stand-ins>\\Kintsugi-27B-12G.gguf\" --device ROCm0 -ngl 99 -c 249856 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q8_0 -ctv q8_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message \"Now produce the complete answer.\" --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file \"<rdna3 bundle>\\templates\\kintsugi.jinja\" --mmproj \"<stand-ins>\\mmproj-Qwen3.8-27B-Q8_0.gguf\" --image-max-tokens 2048"
+      ]
+    },
+    "rx7900xt-autotune": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 7900 XT, gfx1100, 19964 MiB free (engine 20000, Windows 19964)",
+        "gpu    ROCm0 AMD Radeon RX 7900 XT (gfx1100, 20464 MiB): the only GPU the engine lists",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1100: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q8_0, window 155648 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 152 MiB)",
+        "template <rdna3 bundle>\\templates\\kintsugi.jinja",
+        "spec   MTP draft 4 + lookup; thinking medium; read recon",
+        "tune   autotune.txt: KINTSUGI_UB=512 KINTSUGI_DRAFT=4 GGML_ESCHA_HIP_GEMV=tiles GGML_HIP_GDN_MMA=1; micro-batch 512",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=(not set)",
+        "args   -m \"<stand-ins>\\Kintsugi-27B-12G.gguf\" --device ROCm0 -ngl 99 -c 155648 -fa on -np 1 -ub 512 --fit off --jinja -ctk q8_0 -ctv q8_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message \"Now produce the complete answer.\" --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --spec-type ngram-mod,draft-mtp --spec-draft-n-max 4 --spec-draft-n-max-tail 4 -ctkd q8_0 -ctvd q8_0 --spec-lookup-n-max 32 --spec-draft-window 16384 --chat-template-file \"<rdna3 bundle>\\templates\\kintsugi.jinja\" --mmproj \"<stand-ins>\\mmproj-Qwen3.8-27B-Q8_0.gguf\" --image-max-tokens 2048"
+      ]
+    },
+    "rx7900xtx-draft-off": {
+      "exit": 0,
+      "out": [
+        "Kintsugi-27B for AMD (rdna3: gfx1100;gfx1101)",
+        "model  Kintsugi-27B-12G.gguf",
+        "card   ROCm0: AMD Radeon RX 7900 XTX, gfx1100, 24260 MiB free (engine 24300, Windows 24260)",
+        "gpu    ROCm0 AMD Radeon RX 7900 XTX (gfx1100, 24560 MiB): the only GPU the engine lists",
+        "display  attached: reserving 512 MiB for the desktop (KINTSUGI_DISPLAY_MIB to change; 0 = off)",
+        "blas   kernel files for gfx1100: hipBLASLt yes, rocBLAS yes",
+        "listen 127.0.0.1:18194",
+        "kv     q8_0, window 262144 tokens, all in VRAM (fixed 12922 MiB, margin 1024 MiB, mask copy 512 MiB)",
+        "template <rdna3 bundle>\\templates\\kintsugi.jinja",
+        "spec   off; thinking medium; read recon",
+        "tune   autotune.txt: KINTSUGI_DRAFT=off; micro-batch 1024",
+        "vision gpu (mmproj-Qwen3.8-27B-Q8_0.gguf), up to 2048 tokens per image",
+        "env    HIP_VISIBLE_DEVICES=(not set)",
+        "args   -m \"<stand-ins>\\Kintsugi-27B-12G.gguf\" --device ROCm0 -ngl 99 -c 262144 -fa on -np 1 -ub 1024 --fit off --jinja -ctk q8_0 -ctv q8_0 --kq-mask-packed --cache-ram 4096 --backend-sampling --reasoning-budget 20480 -n 24576 --reasoning-budget-message \"Now produce the complete answer.\" --reasoning-effort-allow medium --reasoning-effort-fallback medium --reasoning-max-tokens-floor 24576 --host 127.0.0.1 --port 18194 --chat-template-file \"<rdna3 bundle>\\templates\\kintsugi.jinja\" --mmproj \"<stand-ins>\\mmproj-Qwen3.8-27B-Q8_0.gguf\" --image-max-tokens 2048"
+      ]
+    },
+    "rdna4-card-rdna3-bundle": {
+      "exit": 1,
+      "out": [
+        "no card this bundle can run: it has code for rdna3 (gfx1100;gfx1101). Found: AMD Radeon RX 9070 XT (gfx1201, family rdna4).",
+        "  Your card needs the RDNA4 bundle: Kintsugi-27B-amd-v1.0-rdna4-win-x64.zip"
+      ]
+    },
+    "rx7600-not-supported": {
+      "exit": 1,
+      "out": [
+        "no card this bundle can run: it has code for rdna3 (gfx1100;gfx1101). Found: AMD Radeon RX 7600 (gfx1102, family none).",
+        "  Cards outside RDNA3 / RDNA4 (for example RX 6000, RX 7600, integrated Radeon) are not supported."
+      ]
+    }
+  }
+}

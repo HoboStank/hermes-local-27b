@@ -6,7 +6,7 @@ AMD support is EXPERIMENTAL: nobody has run it on a real AMD card yet. What this
   2. Every fake PC of tests/amd_scenarios.json against a hand transcription of start-server.ps1 (EXPECT below, worked
      out line by line from the launcher, separately from the plugin code): window, K/V type, card, HIP_VISIBLE_DEVICES,
      speed switches, and every server argument in order.
-  3. If tests/results/amd-dryrun-v1.0.json exists (made by tests/amd_dryrun.ps1 from the launcher's own -DryRun), the
+  3. tests/results/amd-dryrun-v1.0.json (made by tests/amd_dryrun.ps1 from the launcher's own -DryRun, recorded 3 Dec 2026): the
      same against what the launcher itself printed.
 No GPU or model files needed:  python tests/test_plan_vram_amd.py
 """
@@ -205,7 +205,13 @@ if rec_file.exists():
         check((None if not hv or hv.group(1) == "(not" else hv.group(1)) == s["env"].get("HIP_VISIBLE_DEVICES"),
               f"dry run {sc['name']}: HIP_VISIBLE_DEVICES")
         tl = re.search(r"^tune\s+(.*?); micro-batch", out, re.M)
-        rec_tune = dict(kv.split("=", 1) for kv in re.findall(r"\b([A-Z][A-Z0-9_]+=\S+)", tl.group(1) if tl else ""))
+        # the switches after the explanation in brackets; KINTSUGI_UB / KINTSUGI_DRAFT are launcher settings that become
+        # arguments (-ub, --spec-draft-n-max), checked with the arguments below
+        tune_txt = re.sub(r"\([^)]*\)", "", tl.group(1)) if tl else ""
+        rec_tune = {k: v for k, v in (kv.split("=", 1) for kv in re.findall(r"\b([A-Z][A-Z0-9_]+=\S+)", tune_txt))
+                    if not k.startswith("KINTSUGI_")}
+        rd = re.search(r"; read (\S+)$", re.search(r"^spec\s+(.*)$", out, re.M).group(1))
+        rec_tune["GGML_ESCHA_PREFILL"] = rd.group(1)          # the prompt read the launcher ends up with
         got = {k: v for k, v in s["env"].items() if k in rec_tune}
         check(got == rec_tune, f"dry run {sc['name']}: speed switches {rec_tune}")
         al = re.search(r"^args\s+(.*)$", out, re.M)

@@ -125,8 +125,11 @@ Whether it uncensors as well on AMD as on NVIDIA isn't measured yet.
   Two of them are real PCs from Cary's issues, and the port gives the same windows he published: 53,248 tokens on
   RichardYule's RX 9070 XT ([#40](https://github.com/professorpalmer/Kintsugi-27B/issues/40)) and 122,880 on
   luluijn's RX 7800 XT ([#23](https://github.com/professorpalmer/Kintsugi-27B/issues/23)).
-- [`tests/amd_dryrun.ps1`](../tests/amd_dryrun.ps1) runs Cary's launcher itself in dry-run mode on the same made-up
-  PCs (its own test switches replace the GPU, so no AMD card is needed); the test then also compares against that.
+- **Against Cary's launcher itself:** [`tests/amd_dryrun.ps1`](../tests/amd_dryrun.ps1) ran his amd-v1.0
+  `start-server.ps1 -DryRun` on the same 13 PCs (his own test switches replace the GPU, so no AMD card is needed and
+  nothing starts). The recording is [`tests/results/amd-dryrun-v1.0.json`](../tests/results/amd-dryrun-v1.0.json),
+  and the plugin matches it on all 13: the same window, cache type, card, `HIP_VISIBLE_DEVICES`, speed switches and
+  server arguments, and it refuses the same 3 PCs.
 - **NVIDIA unchanged:** the NVIDIA installer path, launch files and sizing are the same as v1.0.0 (same tests, and
   both installers run side by side on the RTX 5090 wrote the same files).
 
