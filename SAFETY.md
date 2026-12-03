@@ -9,6 +9,5 @@ model will answer requests it otherwise would not.
   attacks. The model removing a refusal doesn't make any of that acceptable.
 - Don't deploy it as a public-facing chatbot without your own safeguards.
 - The tests here deliberately store no harmful completions: only "refused or not".
-- To run without the vector, remove the `--control-vector` and `--cvec-mode` lines from `config/*.json` (or your
-  installed copies) and send one message so the server restarts with the new settings (stop it first:
-  the plugin starts it again on the next message).
+- The vector is off by default: **Mirai (local)** and **Kintsugi (local)** run the models as published, and only the
+  **(local, uncensored)** entries load it. Pick the plain entry to run without it.

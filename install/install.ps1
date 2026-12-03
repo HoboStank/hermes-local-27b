@@ -1,5 +1,6 @@
 <#
-hermes-local-27b installer — sets up "Mirai (local)" and "Kintsugi (local)" in the Hermes desktop app.
+hermes-local-27b installer — sets up "Mirai (local)" and "Kintsugi (local)" in the Hermes desktop app, each also as
+an "(local, uncensored)" entry that adds alesha-pro's refusal vector. The plain entry is the profile's default model.
 
   Double-click Install.cmd, or:
   powershell -ExecutionPolicy Bypass -File install.ps1 [-InstallDir <folder>] [-HermesProfile local-27b] [-Yes]
@@ -15,7 +16,7 @@ What it does (nothing is deleted; every download is SHA-256 verified):
      else skipped (Kintsugi still works; see docs\MIRAI-ENGINE.md).
   4. Creates/updates the Hermes profile, installs the provider plugin, makes sure the profile is reachable
      (multi-profile gateway, or the standalone shim when the main gateway can't serve it).
-  5. Optional Glacier desktop theme.  6. One test chat per model.
+  5. Optional Glacier desktop theme.  6. One test chat per picker entry (plain and uncensored).
 #>
 param(
     [string]$InstallDir = (Join-Path $env:USERPROFILE 'hermes-local-27b'),
@@ -213,13 +214,14 @@ if (-not (Test-Path $KeyFile)) { $b = New-Object byte[] 24; [Security.Cryptograp
 $Key = (Get-Content $KeyFile -Raw).Trim()
 
 # ── 5. Hermes profile + plugin ──────────────────────────────────────────────────────────────────────────────────
-if (-not (Test-Path (Join-Path $ProfileHome 'profile.yaml')) -and -not (Test-Path (Join-Path $ProfileHome 'config.yaml'))) { Say "create Hermes profile $HermesProfile"; Invoke-HermesLogged profile create $HermesProfile --no-credentials --description 'Local uncensored 27B models (Mirai, Kintsugi)' }
+if (-not (Test-Path (Join-Path $ProfileHome 'profile.yaml')) -and -not (Test-Path (Join-Path $ProfileHome 'config.yaml'))) { Say "create Hermes profile $HermesProfile"; Invoke-HermesLogged profile create $HermesProfile --no-credentials --description 'Local 27B models (Mirai, Kintsugi), plain and uncensored' }
 if (-not (Test-Path $ProfileHome)) { Fail "could not create Hermes profile $HermesProfile" }
 $Backup = Join-Path $ProfileHome ("backups\before-local-27b-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force $Backup | Out-Null
 if (Test-Path (Join-Path $ProfileHome 'config.yaml')) { Copy-Item (Join-Path $ProfileHome 'config.yaml') $Backup }; if (Test-Path (Join-Path $ProfileHome '.env')) { Copy-Item (Join-Path $ProfileHome '.env') $Backup }
 # 12 GB cards: Kintsugi first (its q4_0 cache keeps ~3x more of the chat on the card than Mirai's, so long chats stay fast)
-$primary = if ($WantMirai -and -not ($WantKintsugi -and $VramMiB -lt 14000)) { @('mirai-local', 'mirai-uncensored-vision') } else { @('kintsugi-local', 'kintsugi-uncensored-vision') }
+# The default is the plain entry (no refusal vector); the "(local, uncensored)" entries are one pick away in the picker.
+$primary = if ($WantMirai -and -not ($WantKintsugi -and $VramMiB -lt 14000)) { @('mirai-plain', 'mirai-vision') } else { @('kintsugi-plain', 'kintsugi-vision') }
 foreach ($kv in @(@('model.provider', $primary[0]), @('model.default', $primary[1]), @('model.context_length', "$Ctx"),
                   @('auxiliary.compression.timeout', '900'), @('auxiliary.vision.timeout', '300'), @('auxiliary.approval.timeout', '180'))) {
     Invoke-HermesLogged -p $HermesProfile config set $kv[0] $kv[1]
@@ -273,16 +275,18 @@ if (-not $NoTheme) {
 $pass = $true
 if (-not $NoSmokeTest) {
     $tests = @()
-    if ($WantKintsugi) { $tests += ,@('Kintsugi (local)', 'kintsugi-local', 'kintsugi-uncensored-vision') }
-    if ($WantMirai) { $tests += ,@('Mirai (local)', 'mirai-local', 'mirai-uncensored-vision') }
+    # Each switch between entries restarts the model (15-60 s): the uncensored test also proves the vector loads.
+    if ($WantKintsugi) { $tests += ,@('Kintsugi (local)', 'kintsugi-plain', 'kintsugi-vision'); $tests += ,@('Kintsugi (local, uncensored)', 'kintsugi-local', 'kintsugi-uncensored-vision') }
+    if ($WantMirai) { $tests += ,@('Mirai (local)', 'mirai-plain', 'mirai-vision'); $tests += ,@('Mirai (local, uncensored)', 'mirai-local', 'mirai-uncensored-vision') }
     foreach ($t in $tests) {
         $t0 = Get-Date
         $out = (& hermes -p $HermesProfile --provider $t[1] -m $t[2] -z 'Answer with only the number: what is 17 times 23?' 2>&1 | Out-String)
         $ok = $out -match '391'
-        Say ("{0,-5} {1}: {2} ({3}s)" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $t[0], (($out.Trim() -split "`n")[-1]).Trim(), [int]((Get-Date) - $t0).TotalSeconds) $(if ($ok) { 'Green' } else { 'Red' })
+        Say ("{0,-5} {1,-28} {2} ({3}s)" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $t[0], (($out.Trim() -split "`n")[-1]).Trim(), [int]((Get-Date) - $t0).TotalSeconds) $(if ($ok) { 'Green' } else { 'Red' })
         if (-not $ok) { $pass = $false }
     }
 }
 Say ''
-Say $(if ($pass) { 'Done. Open Hermes, pick the profile, start a New session and choose Mirai (local) or Kintsugi (local).' } else { "Installed, but a test chat failed: see $Log and $InstallDir\logs\" }) $(if ($pass) { 'Cyan' } else { 'Red' })
+if ($pass) { Say 'Done. Open Hermes, pick the profile, start a New session and choose a model:' Cyan; Say '  Mirai (local) or Kintsugi (local): the models as published' Cyan; Say '  ... (local, uncensored): the same model with alesha-pro''s refusal vector (see SAFETY.md)' Cyan }
+Say $(if ($pass) { '' } else { "Installed, but a test chat failed: see $Log and $InstallDir\logs\" }) $(if ($pass) { 'Cyan' } else { 'Red' })
 Say "Log: $Log"
