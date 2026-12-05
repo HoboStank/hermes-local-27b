@@ -26,6 +26,16 @@
    `--api-key-file`, so it never shows in the process list) and `MIRAI_LOCAL_API_KEY` in the profile's `.env`.
 5. **Reasoning effort.** Hermes's effort maps to the engines' `reasoning_effort` (`low`/`medium`); "none" turns
    thinking off through `chat_template_kwargs`.
+6. **Child-safety guard.** Hermes sends its requests straight to the URL the plugin registers; no plugin hook sees
+   the reply. So the guard is a small proxy (`plugin/local-27b/guard.py`, standard-library Python) that listens on
+   each model's public `port` and passes requests on to llama-server on `engine_port` (port + 2). The plugin starts
+   it before any engine (`ensure_guard`), one process for both models, and the guard keeps its safety model (NVIDIA
+   Nemotron 3.5 Content Safety, in the official CPU-only llama.cpp build in `<install>/guard/bin`) loaded on the
+   lowest public port + 4. Chat completions are checked (see [SAFETY.md](../SAFETY.md#the-child-safety-guard));
+   everything else (`/health`, `/props`, `/v1/models`...) passes through unchanged, and the other text endpoints
+   (`/completion`, `/v1/completions`...) answer 404, so there is no way round it through the port. If the guard
+   can't start, the model can't be reached. `/guard/health` on the public port says whether it's on and its safety
+   model is ready.
 
 ## Hermes gateway lessons (troubleshooting)
 
@@ -46,7 +56,8 @@ The Hermes desktop app reaches a profile through a *gateway*. Three things bit m
 
 ## Files the installer writes
 
-- `<install folder>`: models, engines, launch settings, `state/`, `logs/`.
+- `<install folder>`: models, engines, launch settings, `state/`, `logs/` (`guard.log`: the guard's verdicts, never
+  any message text), and `guard/` (the guard's safety model and its CPU-only llama.cpp build).
 - `<HERMES_HOME>/profiles/<profile>/`: `config.yaml` (model, side-task timeouts), `.env` (`MIRAI_LOCAL_API_KEY`),
   `plugins/model-providers/local-27b/` (+ `root.txt` pointing at the install folder), `skins/glacier.yaml`.
   Previous copies go to `<profile>/backups/before-local-27b-<time>/`.

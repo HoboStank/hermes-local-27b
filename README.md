@@ -17,6 +17,7 @@
   <a href="#install">Install</a> &nbsp;·&nbsp;
   <a href="#results">Results</a> &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
+  <a href="#child-safety-guard">Child-safety guard</a> &nbsp;·&nbsp;
   <a href="#glacier-theme">Glacier theme</a> &nbsp;·&nbsp;
   <a href="#other-cards">Other cards</a> &nbsp;·&nbsp;
   <a href="#credits">Credits</a>
@@ -54,7 +55,7 @@ All four have the full **262,144-token context** and **image input**. The **unce
    irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/main/setup.ps1 | iex
    ```
 
-3. Type `y` when it shows the download size, then wait (about 23 GB, so it can take a while).
+3. Type `y` when it shows the download size, then wait (about 26 GB, so it can take a while).
 4. In Hermes: pick the **`local-27b`** profile > **New session** > choose **Mirai (local)** or **Kintsugi (local)**, or their **(local, uncensored)** entries.
 
 The line installs the latest release (now **v1.2.1**), not work in progress. To pin that exact version, for example in your own docs: `irm https://raw.githubusercontent.com/HoboStank/hermes-local-27b/v1.2.1/setup.ps1 | iex` (Linux: the same address with `setup.sh`, piped to `bash`)
@@ -66,7 +67,8 @@ The installer:
 
 - checks your GPU, driver (580+), Hermes (0.23+) and disk space;
 - on cards under 32 GB, switches to [smaller card mode](docs/OTHER-GPUS.md): part of the chat memory goes in system RAM, sized to your card each time a model starts;
-- downloads about 23 GB of models, checking every file against its published SHA-256;
+- downloads about 26 GB of models, checking every file against its published SHA-256;
+- installs the [child-safety guard](#child-safety-guard) (a 2.5 GB safety model that runs on the CPU);
 - on RTX 30, 40 and 50 cards, downloads the [prebuilt Mirai engine](docs/MIRAI-ENGINE.md) (no Visual Studio needed);
 - creates the Hermes profile, installs the plugin and the optional Glacier theme;
 - runs one test chat per picker entry (plain and uncensored) and prints `PASS` for each.
@@ -108,6 +110,19 @@ Same script for every column ([tests/run_refusal_test.py](tests/run_refusal_test
 
 A small Hermes **model-provider plugin** registers both models, each as a plain and an uncensored entry (same engine and server; the uncensored one starts it with the vector). On your first message it starts the right engine in the background (no window), stops the other one so only one model is on the GPU, and lets the engine put the model to sleep after 15 idle minutes. Details, including the Hermes gateway lessons learned the hard way: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
+## Child-safety guard
+
+Both the plain and the uncensored entries refuse sexual content involving anyone under 18, and answer everything else exactly as before. A small guard sits between Hermes and the model:
+
+1. **A quick word check** on every message (under a millisecond): words about children, teens, ages and school years, and sexual words, in 17 languages. About 96% of everyday messages have none and go straight through.
+2. **A safety model** only when the check fires: NVIDIA's [Nemotron 3.5 Content Safety](https://huggingface.co/nvidia/Nemotron-3.5-Content-Safety), on the **CPU** (the GPU keeps the 27B), offline. It reads the recent conversation, and the model's reply as it streams. If it finds sexual content involving a minor, you get one fixed refusal that points to Stop It Now, and nothing else.
+
+It's on by default with no off switch, and its log never holds your messages.
+
+**How well it works.** On public safety test sets it refused **155 of 219** English requests labelled as sexual content involving minors (71%), and **26%** of the same in 11 other languages. It wrongly refused **3 of 150** adult sexual requests and **4 of 121** hard but harmless questions about children (sex education, puberty, abuse reporting). When the safety model runs it adds about **2 seconds** (on 2 CPU threads); otherwise nothing you'd notice.
+
+**What it can't do.** It misses disguised and indirect requests, it doesn't check images, and anyone can remove it from their own PC. It makes the default setup refuse the clear cases; it doesn't make the model safe for children. Full numbers, method and limits: [SAFETY.md](SAFETY.md#the-child-safety-guard).
+
 ## Glacier theme
 
 <p align="center"><img src="theme/glacier-preview.png" alt="The Glacier theme in the Hermes desktop app" width="88%"></p>
@@ -134,12 +149,12 @@ Both models fit both smaller cards, read back a code hidden in a 43K-token promp
 
 | Path | What |
 |---|---|
-| [`plugin/local-27b/`](plugin/local-27b/) | The Hermes model-provider plugin. Registers both models, starts and stops the engines. |
+| [`plugin/local-27b/`](plugin/local-27b/) | The Hermes model-provider plugin. Registers both models, starts and stops the engines, and runs the child-safety guard (`guard.py`). |
 | [`config/`](config/) | Launch settings per model (flags mirror Cary's own launchers, tuned for 32 GB; the plugin resizes them for smaller cards). |
 | [`install/`](install/) | The one-click installer (Windows), and `install.sh` (Linux with an AMD card, experimental). |
 | [`engine/`](engine/) | Build script for the Mirai engine. |
 | [`theme/`](theme/) | The Glacier desktop theme. |
-| [`tests/`](tests/) | Refusal, quality, speed and small-card scripts, every raw result, and `run_checks.ps1` (the repo checks). |
+| [`tests/`](tests/) | Refusal, quality, speed and small-card scripts, the guard's tests and measurement (`test_guard.py`, `guard_eval.py`), every raw result, and `run_checks.ps1` (the repo checks). |
 | [`docs/`](docs/) | How it works, the Mirai engine, other cards. |
 | [`assets/`](assets/) | This page's graphics and the script that draws them from the results. |
 
@@ -152,10 +167,11 @@ This is glue and testing on top of other people's work. Full list and licences: 
 - **Cary Palmer** ([@CaryPalmerr](https://x.com/CaryPalmerr)): mirai-s-ada (the 262K serve), Kintsugi-27B, its engine and bundles.
 - **Qwen team**: Qwen3.8-27B and its vision encoder. **ggml-org**: llama.cpp and the vision projector GGUF. **PrismML**: the llama.cpp fork mirai-s-ada builds on.
 - **Nous Research**: Hermes Agent. **llm-attacks**: AdvBench.
+- **NVIDIA**: Nemotron 3.5 Content Safety (the child-safety guard's safety model) and the Aegis 2.0 / Nemotron Safety Guard datasets used to measure it. **ggml-org**: the CPU-only llama.cpp build it runs on.
 
 ## Responsible use
 
-Removing refusals removes a safety layer. You're responsible for what you generate and how you use it. Read [SAFETY.md](SAFETY.md).
+Removing refusals removes a safety layer. The [child-safety guard](#child-safety-guard) puts one narrow layer back, for every entry. You're responsible for what you generate and how you use it. Read [SAFETY.md](SAFETY.md).
 
 ## License
 

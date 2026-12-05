@@ -42,7 +42,7 @@ jobs:
           exit $bad
 
       - name: Python compiles
-        run: python -m py_compile plugin/local-27b/__init__.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py tests/test_variants.py tests/test_plan_vram_amd.py tests/test_plan_vram_amd_linux.py tests/amd_dryrun_linux.py
+        run: python -m py_compile plugin/local-27b/__init__.py plugin/local-27b/guard.py tests/test_guard.py tests/guard_eval.py tests/run_refusal_test.py tests/speed_test.py tests/small_card_test.py tests/test_plan_vram.py tests/test_variants.py tests/test_plan_vram_amd.py tests/test_plan_vram_amd_linux.py tests/amd_dryrun_linux.py
 
       - name: Launch settings are valid JSON
         run: python -c "import json,glob; [json.load(open(f, encoding='utf-8')) for f in glob.glob('config/*.json')]; print('ok')"
@@ -58,3 +58,6 @@ jobs:
 
       - name: Linux AMD plan matches Cary Palmer's Linux launcher (experimental)
         run: python tests/test_plan_vram_amd_linux.py
+
+      - name: Child-safety guard (trigger, conversation window, proxy refusals, logs hold no text)
+        run: python -X utf8 tests/test_guard.py
