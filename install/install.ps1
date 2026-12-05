@@ -63,7 +63,13 @@ $Files = @(
   @{ m='kintsugi'; dst='kintsugi\models\Kintsugi-27B-12G.gguf'; sha='0510bae82445dc53dbc7d0d842d8b7e146b8eafce0837e39b157d411e48c8a74'; gb=10.5
      url='https://huggingface.co/CaryPalmer/Kintsugi-27B/resolve/main/Kintsugi-27B-12G.gguf' },
   @{ m='kintsugi'; dst='kintsugi\models\mmproj-Qwen3.8-27B-Q8_0.gguf'; sha='2e968a6af97ce35d8971890b257b9b7edabf20ad91450501fa53162a19ee33eb'; gb=0.63
-     url='https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/resolve/cc54a8a3955ee1a099011952d0ef2eab24a7eab3/mmproj-Qwen3.8-27B-Q8_0.gguf' }
+     url='https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/resolve/cc54a8a3955ee1a099011952d0ef2eab24a7eab3/mmproj-Qwen3.8-27B-Q8_0.gguf' },
+  # Child-safety guard (always installed, for every entry): NVIDIA's Nemotron 3.5 Content Safety (4B) as the judge, run on the CPU by the
+  # official CPU-only llama.cpp build (the GPU keeps the 27B). See SAFETY.md.
+  @{ m='both'; dst='guard\models\Nemotron-3.5-Content-Safety.Q4_K_M.gguf'; sha='c8a65e9ef2f8d7a20b0ffe9df6d5cd73767ae0bc9a6953acc8239dd0c929e52d'; gb=2.49
+     url='https://huggingface.co/mradermacher/Nemotron-3.5-Content-Safety-GGUF/resolve/4fcb2495f250aa0dba62d7a3b1a18bc6fb5f002a/Nemotron-3.5-Content-Safety.Q4_K_M.gguf' },
+  @{ m='both'; dst='guard\llama-b13002-bin-win-cpu-x64.zip'; sha='1828900b9eb96130717f720291b344f5936c8c233ed94523dd680af0d8140f23'; gb=0.03
+     url='https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-win-cpu-x64.zip' }
 )
 $KintsugiZipUrl = 'https://github.com/professorpalmer/Kintsugi-27B/releases/download/v1.2.5/Kintsugi-27B-v1.2.5-win-x64.zip'
 $KintsugiSumsUrl = 'https://github.com/professorpalmer/Kintsugi-27B/releases/download/v1.2.5/SHA256SUMS.txt'
@@ -171,6 +177,15 @@ function Get-Verified($url, $sha, $dst) {
     Say "ok    $dst (verified)" Green
 }
 foreach ($f in $Needed) { Get-Verified $f.url $f.sha $f.dst }
+# the guard's judge engine: the CPU-only llama.cpp build, unpacked into guardin (again when the pinned build changes)
+$GuardBin = Join-Path $InstallDir 'guardin'
+$GuardZip = Join-Path $InstallDir 'guard\llama-b13002-bin-win-cpu-x64.zip'
+if (-not (Test-Path (Join-Path $GuardBin 'llama-server.exe')) -or -not (Test-Path (Join-Path $GuardBin 'b13002.txt'))) {
+    if (Test-Path $GuardBin) { Move-Item $GuardBin (Join-Path $InstallDir ('guardin-old-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))) }
+    Expand-Zip $GuardZip $GuardBin
+    Set-Content (Join-Path $GuardBin 'b13002.txt') 'llama.cpp b13002, win-cpu-x64 (child-safety guard judge)' -Encoding ASCII
+}
+Say 'ok    child-safety guard (Nemotron 3.5 Content Safety on the CPU)' Green
 
 if ($IsAmd) {
     # Cary's AMD bundle for this family: the pinned SHA-256 must also be the one in his SHA256SUMS-amd-v1.0.txt.
@@ -304,6 +319,8 @@ foreach ($n in $ports.Keys) {
     if ($IsAmd) { $raw = $raw.Replace('{root}/kintsugi/amd/', "{root}/kintsugi/amd-$Fam/") }
     $j = $raw | ConvertFrom-Json
     $j.port = $ports[$n]
+    # llama-server listens on port + 2; Hermes talks to the child-safety guard on port (plugin guard.py)
+    $j | Add-Member -NotePropertyName engine_port -NotePropertyValue ($ports[$n] + 2) -Force
     if ($IsAmd -and $n -eq 'kintsugi-launch.json') {
         # sized by the plugin at every start (Cary's AMD rules); ctx = the window found now, which Hermes is told
         $j | Add-Member -NotePropertyName vram_plan -NotePropertyValue ([ordered]@{ engine = 'kintsugi-amd'; ctx = $Ctx; vision = 'auto' }) -Force
@@ -396,6 +413,11 @@ if (-not $NoSmokeTest) {
         Say ("{0,-5} {1,-28} {2} ({3}s)" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $t[0], (($out.Trim() -split "`n")[-1]).Trim(), [int]((Get-Date) - $t0).TotalSeconds) $(if ($ok) { 'Green' } else { 'Red' })
         if (-not $ok) { $pass = $false }
     }
+    # the guard answers on the public port and its judge is loaded
+    try { $gh = Invoke-RestMethod -Uri "http://127.0.0.1:$PortBase/guard/health" -TimeoutSec 10 } catch { $gh = $null }
+    $gok = $gh -and $gh.guard -eq 'on' -and $gh.judge -eq 'ready'
+    Say ("{0,-5} {1,-28} {2}" -f $(if ($gok) { 'PASS' } else { 'FAIL' }), 'child-safety guard', $(if ($gh) { "on, judge $($gh.judge)" } else { 'not answering' })) $(if ($gok) { 'Green' } else { 'Red' })
+    if (-not $gok) { $pass = $false }
 }
 Say ''
 if ($pass) { Say 'Done. Open Hermes, pick the profile, start a New session and choose a model:' Cyan; Say '  Mirai (local) or Kintsugi (local): the models as published' Cyan; Say '  ... (local, uncensored): the same model with alesha-pro''s refusal vector (see SAFETY.md)' Cyan }

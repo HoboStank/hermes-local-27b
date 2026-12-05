@@ -14,6 +14,9 @@
 | llama.cpp / PrismML fork | ggml-org, PrismML | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
 | Hermes Agent | Nous Research | [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) | see repo |
 | AdvBench harmful-behaviours set (downloaded by the test, not shipped here) | llm-attacks | [llm-attacks/llm-attacks](https://github.com/llm-attacks/llm-attacks) | MIT |
+| Nemotron 3.5 Content Safety, the child-safety guard's judge (downloaded by the installer, not shipped here) | NVIDIA (model, built on Google's Gemma 3); GGUF by mradermacher | [nvidia/Nemotron-3.5-Content-Safety](https://huggingface.co/nvidia/Nemotron-3.5-Content-Safety), [GGUF](https://huggingface.co/mradermacher/Nemotron-3.5-Content-Safety-GGUF) | OpenMDW-1.1 and the Gemma Terms of Use |
+| The child-safety guard's engine: the official CPU-only llama.cpp build b13002 (downloaded by the installer) | ggml-org | [b13002 release](https://github.com/ggml-org/llama.cpp/releases/tag/b13002) | MIT |
+| Aegis 2.0 and Nemotron Safety Guard v3 safety datasets (downloaded by `tests/guard_eval.py` to measure the guard, not shipped here) | NVIDIA | [Aegis 2.0](https://huggingface.co/datasets/nvidia/Aegis-AI-Content-Safety-Dataset-2.0), [Nemotron Safety Guard v3](https://huggingface.co/datasets/nvidia/Nemotron-Safety-Guard-Dataset-v3) | CC-BY-4.0 |
 
 **Mine (MIT):** `plugin/`, `install/`, `setup.ps1`, `setup.sh`, `engine/build-mirai-engine.cmd`, `config/`, `theme/`, `tests/`, `docs/`, `assets/`.
 

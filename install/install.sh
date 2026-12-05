@@ -61,6 +61,12 @@ AMD_SUMS="$AMD_BASE/SHA256SUMS-amd-v1.0.txt"
 declare -A AMD_NAME=([rdna3]='Kintsugi-27B-amd-v1.0-rdna3-linux-x86_64.tar.gz' [rdna4]='Kintsugi-27B-amd-v1.0-rdna4-linux-x86_64.tar.gz')
 declare -A AMD_SHA=([rdna3]='ebaed44124aeff918ffd44601a413bd175280492075d29ec810a0136efbc1ad1' [rdna4]='1eb1f063fe2fa51b08b7f00f7a29cb13e81888bf19328e8ab70950ceacee82d5')
 declare -A AMD_GB=([rdna3]='0.35' [rdna4]='0.73')
+# Child-safety guard (always installed, for every entry): NVIDIA's Nemotron 3.5 Content Safety (4B) as the judge, run on the CPU by the
+# official CPU-only llama.cpp build (the GPU keeps the 27B). See SAFETY.md.
+GUARD_MODEL_URL='https://huggingface.co/mradermacher/Nemotron-3.5-Content-Safety-GGUF/resolve/4fcb2495f250aa0dba62d7a3b1a18bc6fb5f002a/Nemotron-3.5-Content-Safety.Q4_K_M.gguf'
+GUARD_MODEL_SHA='c8a65e9ef2f8d7a20b0ffe9df6d5cd73767ae0bc9a6953acc8239dd0c929e52d'
+GUARD_LLAMA_URL='https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-ubuntu-x64.tar.gz'
+GUARD_LLAMA_SHA='8d88cbbc5b1b9aa4071163146145c8099e3fb920c9b95dcb8c2efabc1f3a0bbf'
 
 say "hermes-local-27b installer (Linux, AMD Radeon: EXPERIMENTAL, not yet run on a real Linux AMD PC)" "$C_CYN"
 
@@ -126,7 +132,7 @@ say "  install folder : $INSTALL_DIR"
 say "  Hermes profile : $PROFILE  ($PROFILE_HOME)"
 say "  Hermes         : $HV"
 say "  GPU            : $BEST, $BEST_MIB MiB ($FAM). GPUs found: $FOUND"
-say "  models         : Kintsugi (Mirai's engine is CUDA-only). Downloads up to ~$(python3 -c "print(round(10.55 + 0.63 + 0.001 + ${AMD_GB[$FAM]}, 1))") GB"
+say "  models         : Kintsugi (Mirai's engine is CUDA-only). Downloads up to ~$(python3 -c "print(round(10.55 + 0.63 + 0.001 + 2.51 + ${AMD_GB[$FAM]}, 1))") GB"
 say "  AMD support on Linux is EXPERIMENTAL: not yet run on a real Linux AMD PC. Please report how it went (tests/amd_report.sh)." "$C_YEL"
 if [ $YES = 0 ]; then
   # no terminal (run by a script or an agent): stop with an error, so nobody mistakes "nothing installed" for success
@@ -193,6 +199,17 @@ say "ok    $(printf '%s\n' "$DRY_OUT" | grep '^card ' | head -1)" "$C_GRN"
 get_verified "$MODEL_URL" "$MODEL_SHA" kintsugi/models/Kintsugi-27B-12G.gguf
 get_verified "$MMPROJ_URL" "$MMPROJ_SHA" kintsugi/models/mmproj-Qwen3.8-27B-Q8_0.gguf
 get_verified "$VEC_URL" "$VEC_SHA" models/Qwen3.8-27B-S-mirai-refusal-direction.gguf
+get_verified "$GUARD_MODEL_URL" "$GUARD_MODEL_SHA" guard/models/Nemotron-3.5-Content-Safety.Q4_K_M.gguf
+get_verified "$GUARD_LLAMA_URL" "$GUARD_LLAMA_SHA" guard/llama-b13002-bin-ubuntu-x64.tar.gz
+# the guard's judge engine: the CPU-only llama.cpp build, unpacked into guard/bin (again when the pinned build changes)
+if [ ! -x "$INSTALL_DIR/guard/bin/llama-server" ] || [ ! -f "$INSTALL_DIR/guard/bin/b13002.txt" ]; then
+  [ -d "$INSTALL_DIR/guard/bin" ] && mv "$INSTALL_DIR/guard/bin" "$INSTALL_DIR/guard/bin-old-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$INSTALL_DIR/guard/bin"
+  tar -xzf "$INSTALL_DIR/guard/llama-b13002-bin-ubuntu-x64.tar.gz" -C "$INSTALL_DIR/guard/bin" --strip-components=1 \
+    || fail "could not unpack the guard's llama.cpp build"
+  echo 'llama.cpp b13002, ubuntu-x64 CPU (child-safety guard judge)' > "$INSTALL_DIR/guard/bin/b13002.txt"
+fi
+say "ok    child-safety guard (Nemotron 3.5 Content Safety on the CPU)" "$C_GRN"
 
 # The chat window that fits now, with vision (on the CPU when the card has no room for the encoder)
 dry_run "$FAM" auto "$INSTALL_DIR/kintsugi/models/Kintsugi-27B-12G.gguf"
@@ -216,9 +233,11 @@ raw = open(f"{repo}/config/kintsugi-amd-launch.json", encoding="utf-8").read()
 raw = raw.replace("{root}/kintsugi/amd/", f"{{root}}/kintsugi/amd-{fam}/").replace("/bin/llama-server.exe", "/bin/llama-server")
 k = json.loads(raw)
 k["port"] = base + 1
+k["engine_port"] = base + 3      # llama-server; Hermes talks to the child-safety guard on "port" (plugin guard.py)
 k["vram_plan"] = {"engine": "kintsugi-amd", "ctx": ctx, "vision": "auto"}
 m = json.load(open(f"{repo}/config/mirai-launch.json", encoding="utf-8"))
 m["port"] = base
+m["engine_port"] = base + 2
 m["unsupported"] = "Mirai needs an NVIDIA card (its engine is CUDA-only). On this AMD card, use Kintsugi (local)."
 for name, j in (("kintsugi-launch.json", k), ("mirai-launch.json", m)):
     with open(f"{root}/{name}", "w", encoding="utf-8") as f:
@@ -306,6 +325,10 @@ if [ $NO_SMOKE = 0 ]; then
     if printf '%s' "$OUT" | grep -q 391; then say "$(printf 'PASS  %-28s %s (%ss)' "$label" "$LAST" $(( $(date +%s) - T0 )))" "$C_GRN"
     else PASS=0; say "$(printf 'FAIL  %-28s %s (%ss)' "$label" "$LAST" $(( $(date +%s) - T0 )))" "$C_RED"; fi
   done
+  # the guard answers on the public port and its judge is loaded
+  GH="$(curl -s --max-time 10 "http://127.0.0.1:$((PORT_BASE + 1))/guard/health" || true)"
+  if printf '%s' "$GH" | grep -q '"judge": *"ready"'; then say "$(printf 'PASS  %-28s on, judge ready' 'child-safety guard')" "$C_GRN"
+  else PASS=0; say "$(printf 'FAIL  %-28s %s' 'child-safety guard' "${GH:-not answering}")" "$C_RED"; fi
 fi
 say ""
 if [ $PASS = 1 ]; then

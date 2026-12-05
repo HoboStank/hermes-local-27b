@@ -1,6 +1,6 @@
 name: local-27b
 kind: model-provider
-version: 3.0.0
-description: Mirai and Kintsugi for Hermes - Qwen3.8-27B with vision and a 262K context, started on demand on your own NVIDIA GPU; each as a plain entry and an uncensored entry (alesha-pro's refusal vector); one model on the GPU at a time
+version: 3.1.0
+description: Mirai and Kintsugi for Hermes - Qwen3.8-27B with vision and a 262K context, started on demand on your own NVIDIA GPU; each as a plain entry and an uncensored entry (alesha-pro's refusal vector); one model on the GPU at a time; a child-safety guard (always on) refuses sexual content involving minors
 author: Hobo (@HoebenChris), built with Claude Code
 license: MIT

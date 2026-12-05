@@ -42,6 +42,7 @@ import re
 import secrets
 import signal
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -711,6 +712,12 @@ def _api_key(s: dict[str, Any]) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
+def engine_port(s: dict[str, Any]) -> int:
+    """The port llama-server listens on. Hermes talks to "port", where the child-safety guard listens (guard.py); the
+    guard passes requests on to this one. Default: port + 2 (the installer writes it)."""
+    return int(s.get("engine_port") or int(s["port"]) + 2)
+
+
 def _pid_file(s: dict[str, Any]) -> Path:
     return STATE / f"{s.get('name', 'server')}.pid"
 
@@ -848,7 +855,7 @@ def _ours_linux(pid: int, port: int, proc: Path = Path("/proc")) -> bool:
 
 def _stop_server(s: dict[str, Any]) -> None:
     """Stop this model's llama-server (ours only), and wait until its port is free (on Linux: until it has exited)."""
-    host, port = s.get("host", "127.0.0.1"), int(s["port"])
+    host, port = s.get("host", "127.0.0.1"), engine_port(s)
     try:
         pid_file = int(_pid_file(s).read_text(encoding="utf-8").strip())
     except Exception:
@@ -889,7 +896,7 @@ def _stop_server(s: dict[str, Any]) -> None:
 
 
 def _wait_ready(s: dict[str, Any], timeout_s: float, proc: subprocess.Popen | None) -> None:
-    host, port = s.get("host", "127.0.0.1"), int(s["port"])
+    host, port = s.get("host", "127.0.0.1"), engine_port(s)
     log = s.get("log_file", "")
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
@@ -907,7 +914,7 @@ def _spawn(s: dict[str, Any]) -> subprocess.Popen:
     exe = s["binary"]
     if not Path(exe).exists():
         raise FileNotFoundError(f"engine not found: {exe}")
-    host, port = s.get("host", "127.0.0.1"), int(s["port"])
+    host, port = s.get("host", "127.0.0.1"), engine_port(s)
     _api_key(s)  # creates the key file on first use
     # The key is passed as a file, so it never appears in the process list.
     cmd = [exe, *s["args"],
@@ -946,16 +953,128 @@ def _spawn(s: dict[str, Any]) -> subprocess.Popen:
     return proc
 
 
+# ── child-safety guard ──────────────────────────────────────────────────────
+# Hermes never talks to llama-server directly: it talks to guard.py, a small proxy on the model's public port, which
+# passes everything on unchanged except sexual content involving minors (see guard.py). One guard process serves both
+# models. It is always on: if it can't start, the model can't be reached.
+_GUARD_PY = Path(__file__).with_name("guard.py")
+_guard_lock = threading.Lock()
+_guard_ok = 0.0
+
+
+def _public_ports() -> list[int]:
+    ports = []
+    for launch in dict.fromkeys(m[0] for m in MODELS.values()):
+        try:
+            s = _load(launch)
+        except Exception:
+            continue
+        if not s.get("unsupported"):
+            ports.append(int(s["port"]))
+    return ports
+
+
+def _our_server_pids() -> set[int]:
+    """The llama-servers this plugin started (their pid files)."""
+    pids = set()
+    for launch in dict.fromkeys(m[0] for m in MODELS.values()):
+        try:
+            pids.add(int(_pid_file(_load(launch)).read_text(encoding="utf-8").strip()))
+        except Exception:
+            pass
+    return pids
+
+
+def _guard_alive(port: int) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/guard/health", timeout=2) as r:
+            return r.status == 200 and json.loads(r.read()).get("guard") == "on"
+    except Exception:
+        return False
+
+
+def _kill(pid: int) -> None:
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        pass
+
+
+def ensure_guard() -> None:
+    """Start the guard if it isn't answering on every public port; return when it does."""
+    global _guard_ok
+    if time.monotonic() - _guard_ok < _ALIVE_CACHE_S:
+        return
+    ports = _public_ports()
+    if not ports:
+        return
+    with _guard_lock:
+        if all(_guard_alive(p) for p in ports):
+            _guard_ok = time.monotonic()
+            return
+        STATE.mkdir(parents=True, exist_ok=True)
+        lock_file = STATE / "guard-start.lock"
+        if lock_file.exists() and time.time() - lock_file.stat().st_mtime < 30:   # another Hermes process starts it
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline and not all(_guard_alive(p) for p in ports):
+                time.sleep(0.5)
+        if not all(_guard_alive(p) for p in ports):
+            lock_file.write_text(str(os.getpid()), encoding="utf-8")
+            try:
+                pid_file = STATE / "guard.pid"
+                try:
+                    old = int(pid_file.read_text(encoding="utf-8").strip())
+                except Exception:
+                    old = None
+                ours = {old} | _our_server_pids()
+                for p in ports:
+                    lp = _listening_pid(p)
+                    # an older guard (serving other ports), or a llama-server this plugin started (plugin 3.0 ran it
+                    # on the public port). Never anyone else's server, whatever it is.
+                    if lp and lp in ours:
+                        logger.info("freeing port %s (pid %s) for the child-safety guard", p, lp)
+                        _kill(lp)
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline and any(_listening_pid(p) for p in ports):
+                    time.sleep(0.25)
+                log_path = ROOT / "logs" / "guard-process.log"
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                log = open(log_path, "a", encoding="utf-8", errors="replace")
+                flags = (_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP | 0x01000000) if _IS_WIN else 0
+                kw = dict(cwd=str(ROOT), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, close_fds=True)
+                if not _IS_WIN:
+                    kw["start_new_session"] = True
+                cmd = [sys.executable or "python", str(_GUARD_PY), "--root", str(ROOT)]
+                try:
+                    proc = subprocess.Popen(cmd, creationflags=flags, **kw)
+                except OSError:
+                    proc = subprocess.Popen(cmd, creationflags=flags & ~0x01000000, **kw)
+                pid_file.write_text(str(proc.pid), encoding="utf-8")
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline and not all(_guard_alive(p) for p in ports):
+                    if proc.poll() is not None:
+                        break
+                    time.sleep(0.25)
+            finally:
+                lock_file.unlink(missing_ok=True)
+        if not all(_guard_alive(p) for p in ports):
+            raise RuntimeError("The child-safety guard did not start, so the local model can't be used. See "
+                               f"{ROOT / 'logs' / 'guard.log'} and {ROOT / 'logs' / 'guard-process.log'}; running the "
+                               "installer again usually fixes it.")
+        _guard_ok = time.monotonic()
+
+
 def ensure_running(provider: str) -> None:
     """Start this provider's server if needed (stopping the other local model first, or restarting this model's
     server when it runs for the other entry, plain vs uncensored); return when it answers."""
+    ensure_guard()
     if time.monotonic() - _last_ok[provider] < _ALIVE_CACHE_S:
         return
     launch = MODELS[provider][0]
     s = _settings(provider)
     if s.get("unsupported"):            # e.g. Mirai on an AMD card: the installer writes why
         raise RuntimeError(f"{MODELS[provider][1]}: {s['unsupported']}")
-    host, port = s.get("host", "127.0.0.1"), int(s["port"])
+    host, port = s.get("host", "127.0.0.1"), engine_port(s)
     timeout_s = float(s.get("startup_timeout_s", 300))
     if _health(host, port) == 200 and _running_variant(s) == s["_variant"]:
         _last_ok[provider] = time.monotonic()
